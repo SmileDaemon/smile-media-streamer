@@ -7,6 +7,7 @@
 // profiles and who may use which PC stay on the PCs.
 
 import { SCHEMA } from './schema.js';
+import { GMAIL_SCOPE, buildMessage, seal, unseal, accessToken, sendGmail } from './gmail.js';
 
 const VERSION = 1;
 const KDF = 'scrypt:32768:8:1';                     // what the PC runs on the password (sent with each salt)
@@ -44,7 +45,19 @@ function sixDigits() {
 const normEmail = e => { const s = String(e || '').trim().toLowerCase(); return s.length <= 254 && EMAIL.test(s) ? s : null; };
 const verifierOf = (env, key) => hmac(env.PEPPER, 'v1|' + key);
 const codeHash = (env, email, purpose, code) => hmac(env.PEPPER, `code|${purpose}|${email}|${code}`);
-const mailReady = env => env.DEV_OUTBOX === '1' || !!(env.BREVO_KEY && env.SENDER_EMAIL);
+// Emails go out from the Gmail account the owner connected at /gmail/connect (README.md step 4), or through Brevo
+// with a domain of your own
+const brevoReady = env => !!(env.BREVO_KEY && env.SENDER_EMAIL);
+async function gmailLink(env) { // the connected account, while it is still the one GMAIL_USER names
+  const who = normEmail(env.GMAIL_USER);
+  if (!who || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return null;
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'gmail'").first();
+  let g = null; try { g = row && JSON.parse(row.value); } catch {}
+  return g && g.user === who && g.token ? g : null;
+}
+const mailReady = async env => env.DEV_OUTBOX === '1' || brevoReady(env) || !!(await gmailLink(env));
+const gmailTokens = {}; // the current access token, kept for this running copy of the Worker
+const tokenUrlOf = env => (env.DEV_OUTBOX === '1' && env.DEV_GOOGLE_TOKEN_URL) || 'https://oauth2.googleapis.com/token'; // a stand-in Google for local tests only
 const googleReady = env => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 // Google sends people back to this same address (PUBLIC_URL only if it has to be another one)
 const redirectUri = (env, origin) => (env.PUBLIC_URL || origin).replace(/\/+$/, '') + '/google/callback';
@@ -142,8 +155,23 @@ async function sendMail(env, to, subject, text) {
     await env.DB.prepare('INSERT INTO dev_outbox (at, to_addr, subject, body) VALUES (?1, ?2, ?3, ?4)').bind(now(), to, subject, text).run();
     return;
   }
-  if (!env.BREVO_KEY || !env.SENDER_EMAIL) fail(503, "The login server can't send emails yet.");
+  const g = await gmailLink(env);
+  if (!g && !brevoReady(env)) fail(503, "The login server can't send emails yet.");
   const html = escapeHtml(text).replace(/\n/g, '<br>').replace(/\b(\d{6})\b/, '<b style="font-size:1.6em;letter-spacing:.15em">$1</b>');
+  if (g) {
+    try {
+      const opts = { fetch: (u, o) => fetch(u, o), tokenUrl: tokenUrlOf(env), clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET,
+        refreshToken: await unseal(env.PEPPER, g.token), cache: gmailTokens };
+      const message = buildMessage({ from: g.user, fromName: env.SENDER_NAME || 'Smile Media Streamer', to, subject, text,
+        html: `<div style="font:15px system-ui,sans-serif">${html}</div>` });
+      try { await sendGmail({ fetch: opts.fetch, token: await accessToken(opts), message }); }
+      catch (e) { if (e.status !== 401) throw e; gmailTokens.token = null; await sendGmail({ fetch: opts.fetch, token: await accessToken(opts), message }); }
+    } catch (e) {
+      console.error('gmail', e.status || '', String(e.message).slice(0, 200), e.reconnect ? '(connect Gmail again: open /gmail/connect)' : '');
+      fail(502, "The login server couldn't send the email. Try again later.");
+    }
+    return;
+  }
   const r = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: { 'api-key': env.BREVO_KEY, 'content-type': 'application/json', accept: 'application/json' },
@@ -215,7 +243,7 @@ const ROUTES = {
     if (!email) fail(400, 'Enter a valid email address.', { field: 'email' });
     const username = b.username ? checkUsername(b.username) : null;
     const { salt, key } = newKeyFields(b);
-    if (!mailReady(env)) fail(503, "The login server can't send emails yet, so new accounts can't be confirmed. Use Continue with Google, or ask the owner to finish setting up email.");
+    if (!(await mailReady(env))) fail(503, "The login server can't send emails yet, so new accounts can't be confirmed. Use Continue with Google, or ask the owner to finish setting up email.");
     await limit(env, `reg:${ctx.pc}`, 30, HOUR, 'Too many sign-ups from this PC. Try again later.');
     const existing = await env.DB.prepare('SELECT * FROM accounts WHERE email = ?').bind(email).first();
     await usernameFree(env, username, existing?.id);
@@ -255,7 +283,7 @@ const ROUTES = {
   },
   // Forgot password (also how Google-only accounts add a password)
   async '/reset/start'(env, b, ctx) {
-    if (!mailReady(env)) fail(503, "The login server can't send emails yet, so passwords can't be reset.");
+    if (!(await mailReady(env))) fail(503, "The login server can't send emails yet, so passwords can't be reset.");
     await limit(env, `resetpc:${ctx.pc}`, 30, HOUR, 'Too many requests from this PC. Try again later.');
     const a = await findAccount(env, b.identifier);
     if (a) await quietly(sendCode(env, a.email, 'reset'));
@@ -346,6 +374,16 @@ const ROUTES = {
   },
 };
 
+// The ID token comes straight from Google's token endpoint over HTTPS, so its claims can be read without
+// checking the signature (OpenID Connect Core 3.1.3.7); the issuer, audience and expiry are still checked.
+function idClaims(env, ok, tok) {
+  let c = null;
+  try { c = ok && JSON.parse(atob(String(tok.id_token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch {}
+  return c && ['https://accounts.google.com', 'accounts.google.com'].includes(c.iss) && c.aud === env.GOOGLE_CLIENT_ID
+    && c.exp * 1000 > now() && c.sub ? c : null;
+}
+const verifiedEmail = c => c.email_verified === true || c.email_verified === 'true';
+
 async function googleCallback(env, url) {
   const id = url.searchParams.get('state') || '';
   const f = FLOW_ID.test(id) && await env.DB.prepare('SELECT * FROM google_flows WHERE id = ?').bind(id).first();
@@ -356,19 +394,14 @@ async function googleCallback(env, url) {
   const failFlow = async why => { await env.DB.prepare('UPDATE google_flows SET error = ?1 WHERE id = ?2').bind(why, id).run(); return back({ error: why }); };
   const code = url.searchParams.get('code');
   if (!code) return failFlow('cancelled');
-  const tokenUrl = (env.DEV_OUTBOX === '1' && env.DEV_GOOGLE_TOKEN_URL) || 'https://oauth2.googleapis.com/token'; // a stand-in Google for local tests only
-  const r = await fetch(tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+  const r = await fetch(tokenUrlOf(env), { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,
       redirect_uri: redirectUri(env, url.origin), grant_type: 'authorization_code', code_verifier: f.verifier }) });
   const tok = await r.json().catch(() => ({}));
-  // The ID token comes straight from Google's token endpoint over HTTPS, so its claims can be read without
-  // checking the signature (OpenID Connect Core 3.1.3.7); the issuer, audience and expiry are still checked.
-  let c = null;
-  try { c = r.ok && JSON.parse(atob(String(tok.id_token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch {}
-  if (!c || !['https://accounts.google.com', 'accounts.google.com'].includes(c.iss) || c.aud !== env.GOOGLE_CLIENT_ID
-    || !(c.exp * 1000 > now()) || !c.sub) { console.error('google token', r.status, tok.error || ''); return failFlow('google'); }
+  const c = idClaims(env, r.ok, tok);
+  if (!c) { console.error('google token', r.status, tok.error || ''); return failFlow('google'); }
   const email = normEmail(c.email);
-  if (!email || !(c.email_verified === true || c.email_verified === 'true')) return failFlow('email');
+  if (!email || !verifiedEmail(c)) return failFlow('email');
   const a = await googleAccount(env, String(c.sub), email);
   const done = b64u(rand(24));
   await env.DB.prepare('UPDATE google_flows SET account_id = ?1, done_hash = ?2 WHERE id = ?3').bind(a.id, await sha256(done), id).run();
@@ -392,6 +425,52 @@ async function googleAccount(env, sub, email) {
   return byId(env, id);
 }
 
+// ---------- connecting the Gmail account the emails come from (README.md, step 4) ----------
+// The owner opens /gmail/connect once and signs in to Google as GMAIL_USER; Google asks to let this server send email
+// as that account (only send: gmail.send), and hands back a refresh token, kept sealed in `settings`. Only that one
+// account can be connected, so a visitor can't make the codes come from their address. The state is signed with
+// PEPPER and the PKCE verifier made from it, so nothing is stored until Google answers.
+const gmailRedirect = (env, origin) => (env.PUBLIC_URL || origin).replace(/\/+$/, '') + '/gmail/callback';
+const gmailState = (env, t, nonce) => hmac(env.PEPPER, `gmail-state|${t}|${nonce}`);
+const gmailVerifier = (env, nonce) => hmac(env.PEPPER, 'gmail-pkce|' + nonce);
+async function gmailConnect(env, url, ip) {
+  const who = normEmail(env.GMAIL_USER);
+  if (!googleReady(env) || !who) return page(503, 'Gmail isn’t set up yet', 'Add the GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GMAIL_USER secrets first (README.md, step 4).');
+  await limit(env, 'gmailc:' + ip, 20, DAY, 'Too many tries. Try again tomorrow.');
+  const t = now(), nonce = b64u(rand(16));
+  const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: gmailRedirect(env, url.origin), response_type: 'code',
+    scope: 'openid email ' + GMAIL_SCOPE, access_type: 'offline', prompt: 'consent', login_hint: who,
+    state: `${t}.${nonce}.${await gmailState(env, t, nonce)}`, code_challenge_method: 'S256',
+    code_challenge: b64u(await crypto.subtle.digest('SHA-256', enc.encode(await gmailVerifier(env, nonce)))) });
+  return new Response(null, { status: 302, headers: { location: 'https://accounts.google.com/o/oauth2/v2/auth?' + q,
+    'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+}
+async function gmailCallback(env, url) {
+  const who = normEmail(env.GMAIL_USER);
+  const [t, nonce, sig] = String(url.searchParams.get('state') || '').split('.');
+  const fresh = /^\d{13}$/.test(t || '') && now() - +t < FLOW_MINUTES * MIN && +t < now() + MIN;
+  if (!who || !googleReady(env) || !fresh || !nonce || !same(sig || '', await gmailState(env, t, nonce)))
+    return page(400, 'This link has expired', 'Open /gmail/connect on the login server again.');
+  const again = 'Open /gmail/connect on the login server to try again.';
+  const code = url.searchParams.get('code');
+  if (!code) return page(400, 'Gmail wasn’t connected', 'Google sign-in was cancelled. ' + again);
+  const r = await fetch(tokenUrlOf(env), { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,
+      redirect_uri: gmailRedirect(env, url.origin), grant_type: 'authorization_code', code_verifier: await gmailVerifier(env, nonce) }) });
+  const tok = await r.json().catch(() => ({}));
+  const c = idClaims(env, r.ok, tok);
+  if (!c) { console.error('gmail connect', r.status, tok.error || ''); return page(502, 'Gmail wasn’t connected', 'Google didn’t accept the sign-in. ' + again); }
+  if (normEmail(c.email) !== who || !verifiedEmail(c)) return page(403, 'That’s a different Google account', `Sign in to Google as ${who} (the GMAIL_USER secret). ` + again);
+  if (!String(tok.scope || '').split(/\s+/).includes(GMAIL_SCOPE))
+    return page(400, 'Gmail wasn’t connected', 'Tick “Send email on your behalf” on Google’s screen. ' + again);
+  if (!tok.refresh_token) return page(400, 'Gmail wasn’t connected', 'Google didn’t hand over a lasting key. Remove “Smile Media Streamer” at myaccount.google.com/connections, then ' + again.charAt(0).toLowerCase() + again.slice(1));
+  const value = JSON.stringify({ user: who, token: await seal(env.PEPPER, tok.refresh_token), at: now() });
+  await env.DB.prepare("INSERT INTO settings (key, value, updated) VALUES ('gmail', ?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?1, updated = ?2")
+    .bind(value, now()).run();
+  gmailTokens.token = null;
+  return page(200, 'Gmail connected', `Sign-in codes now come from ${who}. You can close this page.`);
+}
+
 async function cleanup(env) {
   const t = now();
   await env.DB.batch([
@@ -406,8 +485,12 @@ async function cleanup(env) {
 async function route(req, env) {
   const url = new URL(req.url), p = url.pathname, m = req.method;
   if (!env.PEPPER || env.PEPPER.length < 32) return json({ error: 'The login server is not set up yet (the PEPPER secret is missing).' }, 503);
-  if (m === 'GET' && p === '/') return json({ service: 'smile-media-streamer-login', version: VERSION, email: mailReady(env), google: googleReady(env) });
+  if (m === 'GET' && p === '/') return json({ service: 'smile-media-streamer-login', version: VERSION, email: await mailReady(env), google: googleReady(env) });
   if (m === 'GET' && p === '/google/callback') return googleCallback(env, url);
+  if (m === 'GET' && p === '/gmail/connect') return gmailConnect(env, url, req.headers.get('cf-connecting-ip') || 'local');
+  if (m === 'GET' && p === '/gmail/callback') return gmailCallback(env, url);
+  if (m === 'GET' && p === '/dev/gmail' && env.DEV_OUTBOX === '1' && ['localhost', '127.0.0.1'].includes(url.hostname)) // tests only
+    return json({ connected: (await gmailLink(env))?.user || null });
   if (m === 'GET' && p === '/dev/outbox' && env.DEV_OUTBOX === '1' && ['localhost', '127.0.0.1'].includes(url.hostname))
     return json((await env.DB.prepare('SELECT * FROM dev_outbox ORDER BY at DESC LIMIT 20').all()).results);
   if (m !== 'POST') return json({ error: 'Not found.' }, 404);

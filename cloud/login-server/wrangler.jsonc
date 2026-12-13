@@ -26,8 +26,9 @@
 	}
 	// Secrets, set with `npx wrangler secret put <NAME>` (README.md), never written in this file:
 	//   PEPPER                a long random value mixed into every stored password check (required)
-	//   BREVO_KEY             the Brevo API key that sends the sign-in emails
-	//   SENDER_EMAIL          the address the emails come from (verified in Brevo)
-	//   GOOGLE_CLIENT_ID      Google sign-in: the OAuth client ID from Google Cloud
-	//   GOOGLE_CLIENT_SECRET  Google sign-in: its client secret
+	//   GOOGLE_CLIENT_ID      the OAuth client ID from Google Cloud (Google sign-in and the Gmail emails)
+	//   GOOGLE_CLIENT_SECRET  its client secret
+	//   GMAIL_USER            the Gmail account the sign-in emails come from (connected once at /gmail/connect)
+	//   BREVO_KEY             instead of Gmail, with a domain of your own: the Brevo API key
+	//   SENDER_EMAIL          and the address on that domain the emails come from
 }

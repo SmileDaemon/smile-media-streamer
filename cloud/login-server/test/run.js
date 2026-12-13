@@ -28,12 +28,12 @@ async function lastCode(to) {
 }
 
 // a stand-in for Google's token endpoint: hands back whatever ID token the test set up
-let nextIdToken = null, lastTokenRequest = null;
+let nextIdToken = null, lastTokenRequest = null, nextExtra = {};
 const fakeGoogle = http.createServer((req, res) => {
   let body = ''; req.on('data', d => body += d); req.on('end', () => {
     lastTokenRequest = new URLSearchParams(body);
     res.writeHead(nextIdToken ? 200 : 400, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(nextIdToken ? { id_token: nextIdToken, access_token: 'x' } : { error: 'invalid_grant' }));
+    res.end(JSON.stringify(nextIdToken ? { id_token: nextIdToken, access_token: 'x', ...nextExtra } : { error: 'invalid_grant' }));
   });
 });
 const idToken = claims => ['e30', Buffer.from(JSON.stringify(claims)).toString('base64url'), 'sig'].join('.');
@@ -192,6 +192,43 @@ const idToken = claims => ['e30', Buffer.from(JSON.stringify(claims)).toString('
   cb = await call(`/google/callback?state=${gc.j.flow}&error=access_denied`);
   ok(new URL(cb.headers.get('location')).searchParams.get('error') === 'cancelled', 'Google cancelled');
   ok((await call('/google/callback?state=nonsense')).status === 400, 'unknown Google state');
+
+  // ---- connecting the Gmail account the emails come from (GMAIL_USER in .dev.vars) ----
+  const SENDER = 'sender.test@gmail.com', SCOPE = 'https://www.googleapis.com/auth/gmail.send';
+  const pepper = (require('fs').readFileSync(require('path').join(__dirname, '..', '.dev.vars'), 'utf8').match(/^PEPPER=(.*)$/m) || [])[1].trim();
+  const gc1 = await call('/gmail/connect');
+  const gu1 = gc1.headers.get('location') ? new URL(gc1.headers.get('location')) : null;
+  const gq = k => gu1?.searchParams.get(k);
+  ok(gc1.status === 302 && gu1.origin === 'https://accounts.google.com' && gq('scope').split(' ').includes(SCOPE) && gq('login_hint') === SENDER
+    && gq('access_type') === 'offline' && gq('prompt') === 'consent' && gq('redirect_uri') === 'http://127.0.0.1:8787/gmail/callback'
+    && gq('code_challenge_method') === 'S256' && gq('state'), 'Gmail connect sends the owner to Google', gc1.headers.get('location'));
+  const gstate = gq('state');
+  const gcb = (extra, claims, params = {}) => { nextExtra = extra; nextIdToken = claims ? idToken(claims) : null;
+    return call('/gmail/callback?' + new URLSearchParams({ state: gstate, code: 'gmail-code', ...params })); };
+  const senderClaims = { iss: 'https://accounts.google.com', aud: 'test-client.apps.googleusercontent.com', exp: Date.now() / 1000 + 600, sub: 'gsender', email: SENDER, email_verified: true };
+  const full = { refresh_token: '1//test-refresh', scope: 'openid ' + SCOPE + ' https://www.googleapis.com/auth/userinfo.email' };
+  const connected = async () => (await call('/dev/gmail')).j.connected;
+  r = await call('/gmail/callback?' + new URLSearchParams({ state: gstate.slice(0, -2) + 'aa', code: 'x' }));
+  ok(r.status === 400 && /expired/.test(r.text), 'Gmail: a tampered link is refused', r.status);
+  const old = Date.now() - 11 * 60e3, oldNonce = 'n'.repeat(22);
+  const oldSig = crypto.createHmac('sha256', pepper).update(`gmail-state|${old}|${oldNonce}`).digest('hex');
+  r = await call('/gmail/callback?' + new URLSearchParams({ state: `${old}.${oldNonce}.${oldSig}`, code: 'x' }));
+  ok(r.status === 400 && /expired/.test(r.text), 'Gmail: a link older than 10 minutes is refused', r.status);
+  r = await call('/gmail/callback?' + new URLSearchParams({ state: gstate, error: 'access_denied' }));
+  ok(r.status === 400 && /cancelled/.test(r.text) && !(await connected()), 'Gmail: cancelled', r.text.slice(0, 200));
+  r = await gcb(full, { ...senderClaims, sub: 'gother', email: 'someone.else@gmail.com' });
+  ok(r.status === 403 && !(await connected()), 'Gmail: another Google account cannot become the sender', r.status);
+  r = await gcb({ refresh_token: '1//x', scope: 'openid email' }, senderClaims);
+  ok(r.status === 400 && /Send email/.test(r.text) && !(await connected()), 'Gmail: without the send permission it is not connected', r.status);
+  r = await gcb({ scope: full.scope }, senderClaims);
+  ok(r.status === 400 && /lasting key/.test(r.text) && !(await connected()), 'Gmail: without a refresh token it is not connected', r.status);
+  r = await gcb(full, senderClaims);
+  const challenge = gq('code_challenge'), verifier = lastTokenRequest.get('code_verifier');
+  ok(r.status === 200 && /Gmail connected/.test(r.text) && (await connected()) === SENDER, 'Gmail connected', r.text.slice(0, 300));
+  ok(crypto.createHash('sha256').update(verifier).digest('base64url') === challenge && lastTokenRequest.get('redirect_uri') === 'http://127.0.0.1:8787/gmail/callback',
+    'Gmail: PKCE verifier and redirect match', verifier);
+  ok(!/test-refresh/.test(r.text), 'Gmail: the page never shows the key');
+  nextExtra = {};
 
   // ---- delete an account ----
   r = await call('/account/delete', { identifier: bob, key: stretch('bob real pass', bobSalt) }, PC);

@@ -48,6 +48,12 @@ export const SCHEMA = [
     count INTEGER NOT NULL,
     reset INTEGER NOT NULL
   )`,
+  // the server's own settings: 'gmail' = the connected Gmail account the emails come from ({ user, token (sealed), at })
+  `CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated INTEGER NOT NULL
+  )`,
   // local testing only (DEV_OUTBOX=1 in .dev.vars): emails are kept here instead of being sent
   `CREATE TABLE IF NOT EXISTS dev_outbox (
     at INTEGER NOT NULL,

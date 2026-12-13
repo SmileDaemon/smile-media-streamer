@@ -212,7 +212,7 @@ The builds aren't signed, so Windows SmartScreen warns when the installer is fir
   With none, everything signs in the old way. The login server itself: cloud/login-server/README.md (setup, tests).
 - **Login server** (Cloudflare Worker + D1, `cloud/login-server/src/index.js`, tables in `src/schema.js`, made on
   first use): accounts (email, optional username, Google ID, HMAC(PEPPER) of the PC-stretched password), email codes
-  (Brevo), Google OAuth with PKCE, lockouts and rate limits. Each PC registers once (`/pc/register`) and sends
+  (Gmail API from one connected account, src/gmail.js + /gmail/connect; or Brevo with an own domain), Google OAuth with PKCE, lockouts and rate limits. Each PC registers once (`/pc/register`) and sends
   `Authorization: PC <id>.<secret>`; kept in `config.loginServer` {url, pc, secret}. No roles, kids or libraries there.
 - **Passwords never reach the login server**: `stretch()` runs scrypt (`scrypt:32768:8:1`, salt from `/login/salt`) and sends
   only the result. After a sign-in the profile keeps an ordinary local hash of the password (salt/hash/kdf), so

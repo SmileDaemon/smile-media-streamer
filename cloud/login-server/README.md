@@ -17,8 +17,7 @@ they pick) or with **Google**, instead of a password kept on each PC. It runs on
 
 ## Setting it up (once)
 
-You need Node.js (already on this PC), a free Cloudflare account, a free Brevo account for the emails, and a Google
-account for "Continue with Google". Run the commands in PowerShell **in this folder** (`cloud\login-server`). Wrangler
+You need Node.js (already on this PC), a free Cloudflare account, and a Gmail account for sending the emails (step 4). Run the commands in PowerShell **in this folder** (`cloud\login-server`). Wrangler
 (Cloudflare's command-line tool) is already in `node_modules`; on another PC run `npm install` here first.
 
 Nobody else needs to see your keys: each `wrangler secret put` asks for the value and sends it straight to Cloudflare.
@@ -58,38 +57,28 @@ node -e "process.stdout.write(require('crypto').randomBytes(32).toString('base64
 **Never change or delete it once people have accounts:** every password would stop working (people could still get in
 with "Forgot password?"). Until it is set, the address answers "not set up yet".
 
-### 4. Sign-in emails (Brevo, free: 300 emails a day)
+### 4. A Google Cloud project (for the emails and "Continue with Google")
 
-The codes for confirming an email address and for "Forgot password?" are sent through Brevo.
+The codes for confirming an email address and for "Forgot password?" are sent from a Gmail account through Gmail's
+own API, so they pass Gmail's, Yahoo's and Microsoft's sender checks without a domain of your own, and need no app
+password. The same Google project also gives you "Continue with Google".
 
-1. Make a free account at brevo.com.
-2. **Senders, Domains & Dedicated IPs → Senders → Add a sender**: the address the emails come from (your Gmail works),
-   then confirm it from the email Brevo sends you.
-3. **SMTP & API → API keys → Generate a new API key**, and copy it.
-4. Send both to Cloudflare (each command asks for the value):
-
-```powershell
-npx wrangler secret put BREVO_KEY
-```
-
-```powershell
-npx wrangler secret put SENDER_EMAIL
-```
-
-Emails sent through Brevo "from" a Gmail address sometimes land in spam; the app already tells people to check there.
-The login server sends at most 280 emails a day and 6 an hour to any one address, under Brevo's free limit.
-
-### 5. "Continue with Google" (optional)
-
-1. Go to console.cloud.google.com and create a project (any name, e.g. "Smile Media Streamer").
-2. **Google Auth Platform** (older screens: **APIs & Services → OAuth consent screen**): app name
-   "Smile Media Streamer", your support email, audience **External**. Only the basic `openid` and `email` scopes are
-   used, so Google doesn't need to review the app. Under **Audience**, choose **Publish app** so anyone can sign in
-   (while it is in "Testing", only the test users you list can).
-3. **Clients → Create client** (older screens: **Credentials → Create credentials → OAuth client ID**), type
-   **Web application**. Under **Authorized redirect URIs** add your address from step 2 followed by
-   `/google/callback`, e.g. `https://smile-media-streamer-login.<your-subdomain>.workers.dev/google/callback`.
-4. Copy the client ID and client secret, and send them to Cloudflare:
+1. **Make a new Gmail account just for sending** (accounts.google.com → Create account), e.g.
+   `smilemediastreamer.app@gmail.com`. People see this address on the codes, with the name "Smile Media Streamer".
+2. Go to **console.cloud.google.com** (signed in with any Google account you'll keep, e.g. your own) and create a
+   project, e.g. "Smile Media Streamer".
+3. **APIs & Services → Library**: search for **Gmail API** and choose **Enable**.
+4. **Google Auth Platform** (older screens: **APIs & Services → OAuth consent screen**):
+   - **Branding**: app name "Smile Media Streamer", your support email and developer contact email.
+   - **Audience**: **External**, then **Publish app** so it is "In production". (While it is "Testing", only listed
+     test users can sign in, and the Gmail connection would stop working after 7 days.)
+5. **Clients → Create client** (older screens: **Credentials → Create credentials → OAuth client ID**), type
+   **Web application**, name "Smile Media Streamer login server". Under **Authorized redirect URIs** add both, with
+   your address from step 2:
+   - `https://smile-media-streamer-login.<your-subdomain>.workers.dev/google/callback`
+   - `https://smile-media-streamer-login.<your-subdomain>.workers.dev/gmail/callback`
+6. Copy the **client ID** and **client secret** it shows. Send them, and the sending Gmail address from point 1, to
+   Cloudflare (each command asks for the value):
 
 ```powershell
 npx wrangler secret put GOOGLE_CLIENT_ID
@@ -99,13 +88,36 @@ npx wrangler secret put GOOGLE_CLIENT_ID
 npx wrangler secret put GOOGLE_CLIENT_SECRET
 ```
 
-Leave this step out and the app simply doesn't show "Continue with Google".
+```powershell
+npx wrangler secret put GMAIL_USER
+```
+
+"Continue with Google" works from here on. It only asks people for their email address, so Google doesn't need to
+review the app.
+
+### 5. Connect the sending Gmail account (once)
+
+Open `https://smile-media-streamer-login.<your-subdomain>.workers.dev/gmail/connect` in a browser and sign in as the
+**sending** Gmail account (the GMAIL_USER one; no other account is accepted).
+
+- Google says **"Google hasn't verified this app"**, because sending email is a permission Google reviews for public
+  apps. It is your own app, and only this one account ever grants it: choose **Advanced → Go to … (unsafe)**.
+- Tick **"Send email on your behalf"** and choose **Continue**. The login server can only send from the account, not
+  read its mail. The page then says **Gmail connected**.
+
+The login server keeps Google's key for this sealed in its database. It sends at most 280 emails a day and 6 an hour
+to any one address, well under Gmail's limit. If the codes ever stop (the account's password changed, or the access
+was removed at myaccount.google.com/connections), open `/gmail/connect` again.
+
+**With a domain of your own instead:** Brevo (brevo.com) can send from it once the domain is authenticated there. Set
+`BREVO_KEY` (its API key) and `SENDER_EMAIL` (an address on your domain) as secrets. A connected Gmail account is
+used first when there is one.
 
 ### 6. Check it
 
 Open your address in a browser. It should show something like
 `{"service":"smile-media-streamer-login","version":1,"email":true,"google":true}`:
-`email` is true once step 4 is done, `google` once step 5 is.
+`google` is true once step 4 is done, `email` once step 5 is.
 
 ### 7. Connect the app
 
@@ -132,7 +144,8 @@ Nothing here touches the real login server or sends real emails.
 - `npx wrangler dev` runs it at `http://127.0.0.1:8787` with the values in `.dev.vars` (local only, never published),
   which keeps emails in a local outbox (`/dev/outbox`) and uses a fake Google on port 8799.
   In the Claude app this is the launch configuration **login-server-dev**.
-- `node test/run.js` tests the login server itself (with it running).
+- `node test/run.js` tests the login server itself (with it running), and `npm run test:gmail` the Gmail sending
+  (with a stand-in for Google; no email is sent).
 - `node ..\..\tools\test-cloudlogin.js` tests the app against it end to end. It also needs a throwaway app server with
   an empty data folder on port 8441: the launch configuration **login-app-test**.
 
