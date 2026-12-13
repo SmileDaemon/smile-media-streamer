@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recovery key — Smile Media Streamer</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .rk { font: 600 clamp(14px, 4.2vw, 20px)/1.4 ui-monospace, Consolas, monospace; letter-spacing: .04em; text-align: center; padding: 14px 8px; border: 1px dashed var(--line); border-radius: 10px; user-select: all; white-space: nowrap; overflow-x: auto; }
+  .row-btns { justify-content: center; }
+</style>
+</head>
+<body>
+<section class="auth">
+  <div class="auth-card">
+    <div class="brand big"><img src="/logo.png" alt=""> Smile Media Streamer</div>
+    <h2>Recovery key</h2>
+    <div id="show" class="hidden">
+      <p class="muted">Your accounts, watch history, settings and backups are encrypted. Keep this key somewhere safe, away from this PC (write it down, or put it in a password manager). It is shown <strong>only once</strong>.</p>
+      <div id="rk" class="rk"></div>
+      <p class="muted small">You need it to open your data on another PC or Windows account, if %APPDATA%\Smile Video Viewer is deleted, or to restore a backup on another installation. Without it that data can't be recovered — by anyone.</p>
+      <div class="row-btns"><button id="copy" class="btn" type="button">Copy</button><button id="done" class="btn primary" type="button">I've saved it</button></div>
+    </div>
+    <form id="newForm" class="hidden">
+      <p class="muted">Make a new recovery key? The old one stops working (backups made before still need the old key).</p>
+      <label>Your password <input id="pw" type="password" autocomplete="current-password" required></label>
+      <div class="row-btns"><a class="btn" href="/">Cancel</a><button class="btn primary">Make a new key</button></div>
+    </form>
+    <div id="msg" class="error" role="alert"></div>
+  </div>
+</section>
+<script src="/recovery.js"></script>
+</body>
+</html>

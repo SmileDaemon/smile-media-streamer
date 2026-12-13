@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The PC is reached over Tailscale or the home network. The HTTPS (ts.net) address is preferred,
+     but plain http:// addresses (100.x.y.z:8420, 192.168.x.y:8420) must work too. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -1,0 +1,139 @@
+/* Watching extras (watching.js) and maintenance (maintenance.js). Uses the theme variables from style.css. */
+
+/* playback bar additions */
+.w-tools { display: inline-flex; align-items: center; gap: 4px; }
+.w-chip { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); white-space: nowrap; }
+.icon-btn.on { color: var(--accent2); }
+.w-menu { min-width: 280px; max-height: 70vh; overflow-y: auto; gap: 2px; }
+.w-menu .w-head { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 8px 10px 2px; }
+.w-menu .w-row { display: flex; flex-wrap: wrap; gap: 2px; }
+.w-menu .w-row button { flex: 1 1 auto; text-align: center; padding: 7px 8px; }
+.w-menu button:disabled { opacity: .45; cursor: default; }
+.w-menu .w-note { margin: 4px 10px; max-width: 280px; }
+.w-join { display: flex; gap: 6px; padding: 6px 10px; }
+.w-join input { flex: 1; letter-spacing: .15em; }
+.w-party-code { display: flex; flex-direction: column; align-items: center; padding: 8px; }
+.w-party-code b { font-size: 26px; letter-spacing: .25em; }
+.w-menu .qr { align-self: center; width: 150px; background: #fff; padding: 4px; border-radius: 6px; }
+.w-members { padding: 2px 10px 6px; }
+
+/* "continue on this device?" banner */
+.w-handoff { position: fixed; right: 16px; bottom: 16px; z-index: 1000; display: flex; align-items: center; gap: 10px; max-width: min(440px, calc(100vw - 32px));
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.w-handoff > div { flex: 1; min-width: 0; }
+
+/* seek-bar previews */
+.w-scrub { position: absolute; left: 12px; right: 12px; bottom: 54px; height: 10px; cursor: pointer; z-index: 3; display: flex; align-items: center; opacity: 0; transition: opacity .15s; }
+.w-scrub::before { content: ''; position: absolute; left: 0; right: 0; height: 4px; border-radius: 2px; background: rgba(255,255,255,.25); }
+.w-scrub-fill { position: relative; height: 4px; border-radius: 2px; background: var(--accent); width: 0; pointer-events: none; }
+.stage:hover .w-scrub { opacity: 1; }
+.player.idle .w-scrub { opacity: 0 !important; }
+.w-preview { position: absolute; z-index: 4; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.w-preview-img { border: 2px solid #fff; border-radius: 4px; background-color: #000; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+.w-preview-time { font-size: 12px; font-weight: 600; background: rgba(0,0,0,.75); color: #fff; padding: 1px 6px; border-radius: 4px; }
+#video { transition: transform .2s; transform-origin: center center; }
+
+/* subtitles search */
+.w-sub-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.w-sub-row > div { min-width: 0; overflow-wrap: anywhere; }
+
+/* Up next */
+.w-upnext .off-actions .icon-btn:disabled { opacity: .35; }
+
+/* maintenance sections in Settings */
+.m-section .bar { height: 6px; border-radius: 3px; background: var(--panel2); overflow: hidden; margin: 4px 0 8px; }
+.m-section .bar > div { height: 100%; background: var(--accent); }
+.m-drive.low .bar > div { background: #e5a000; }
+.m-drive.low b { color: #e5a000; }
+.m-list { margin: 6px 0; padding-left: 18px; }
+.m-problems { list-style: none; padding: 0; margin: 6px 0; max-height: 320px; overflow-y: auto; }
+.m-problems li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.m-problems li > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.m-log { max-height: 320px; overflow: auto; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-word; margin: 6px 0; }
+.m-log-warn { color: #e5a000; }
+.m-log-error { color: var(--accent2); }
+.m-tonight { margin-top: 6px; align-items: center; }
+
+/* library extras (library.js) */
+.q-badge { position: absolute; right: 28px; top: 6px; /* left of the favourite star; top-left holds the conversion and rating badges */ font-size: 10px; font-weight: 700; letter-spacing: .03em; padding: 2px 6px; border-radius: 4px;
+  background: rgba(0,0,0,.72); color: #fff; pointer-events: none; z-index: 2; }
+.l-showbar { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; }
+.l-season { margin: 6px 0; }
+.l-season summary { cursor: pointer; padding: 4px 0; }
+
+/* watch together: reactions, chat */
+.w-react-row { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px 6px; }
+.w-menu .w-react { flex: 0 0 auto; font-size: 20px; padding: 4px 6px; text-align: center; }
+.w-chat-log { max-height: 140px; overflow-y: auto; padding: 2px 10px; display: grid; gap: 2px; }
+.w-qr-box { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.w-float-react { position: absolute; bottom: 70px; font-size: 38px; z-index: 6; pointer-events: none; animation: w-float 2.6s ease-out forwards; }
+@keyframes w-float { 0% { transform: translateY(0) scale(.6); opacity: 0; } 15% { opacity: 1; transform: translateY(-20px) scale(1.1); } 100% { transform: translateY(-260px) scale(1); opacity: 0; } }
+
+/* sleep timer: the picture dims in the last minute */
+.w-dim { position: absolute; inset: 0; background: #000; pointer-events: none; z-index: 2; transition: opacity 1s linear; }
+
+/* second subtitles (top of the picture) */
+.w-sub2 { position: absolute; top: 6%; left: 50%; transform: translateX(-50%); z-index: 3; max-width: 90%; text-align: center; pointer-events: none; display: grid; gap: 2px; justify-items: center; }
+.w-sub2 > div { padding: 2px 8px; border-radius: 4px; line-height: 1.3; white-space: pre-line; }
+.w-style-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; margin: 6px 0; }
+.w-style-row { display: flex; align-items: center; gap: 8px; }
+.w-style-row > span { min-width: 80px; }
+.w-sub-preview { background: linear-gradient(135deg, #3a4a5a, #1b2530); border-radius: 8px; padding: 26px 10px; text-align: center; margin: 6px 0; }
+.w-sub-preview span { padding: 2px 8px; border-radius: 4px; }
+
+/* Up next: drag to reorder */
+.w-drag { cursor: grab; }
+.w-drag.dragging { opacity: .5; }
+.w-drag.drop-here { outline: 2px dashed var(--accent); outline-offset: 2px; }
+
+/* backups list, trailer, discovery */
+.m-backups li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 0; }
+.l-trailer-frame { position: relative; width: min(860px, 80vw); aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; }
+.l-trailer-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.d-because { padding: 0 2px; margin-top: -2px; }
+.d-day { border-bottom: 1px solid var(--line); padding: 8px 0; }
+.d-day-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.d-day-item { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 1px 0; }
+.d-months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; align-items: end; height: 140px; margin: 8px 0 16px; }
+.d-month { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; }
+.d-bar { flex: 1; width: 100%; display: flex; align-items: flex-end; background: var(--panel2); border-radius: 4px; overflow: hidden; }
+.d-bar > div { width: 100%; background: var(--accent); min-height: 2px; }
+.d-tops { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.d-top ol { margin: 4px 0; padding-left: 20px; }
+
+/* account menu (usermenu.js): your name in the top bar opens it */
+.user-menu-wrap { position: relative; display: inline-flex; }
+.user-menu-btn { display: inline-flex; align-items: center; gap: 6px; }
+.user-menu-btn[aria-expanded="true"] { background: var(--panel2); }
+.um-caret { font-size: 11px; color: var(--muted); }
+.user-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 240px; max-height: calc(100vh - 80px); overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,.45); display: flex; flex-direction: column; }
+.user-menu.hidden { display: none; }
+.um-head { padding: 6px 10px 8px; }
+.um-name { font-weight: 700; }
+.um-group { padding: 4px 10px 2px; text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
+.um-item { background: none; border: 0; color: var(--text); text-align: left; padding: 8px 10px; border-radius: 6px; cursor: pointer; font: inherit; white-space: nowrap; }
+.um-item:hover, .um-item:focus-visible { background: var(--panel2); outline: none; }
+.um-item.hidden { display: none; }
+.um-signout { color: var(--accent2); }
+.um-sep { height: 1px; background: var(--line); margin: 4px 2px; }
+#settings h3.um-flash { animation: um-flash 1.6s ease-out; }
+@keyframes um-flash { 0%, 40% { background: rgba(var(--brand-rgb, 229,72,77), .25); } 100% { background: transparent; } }
+@media (max-width: 860px) {
+  .user-menu-btn #whoami { display: none; } /* just the picture and ▾ on narrow screens */
+  .user-menu { position: fixed; right: 8px; left: auto; top: 56px; width: min(300px, calc(100vw - 16px)); }
+  .um-item { min-height: 44px; }
+}
+
+/* announcements (announce.js) */
+.a-card { grid-template-columns: 44px 1fr auto; }
+.a-icon { font-size: 26px; text-align: center; }
+.a-unread { border-color: var(--accent); }
+.a-badge { background: var(--accent); color: #fff; border-radius: 999px; padding: 0 7px; }
+.a-compose { display: grid; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+@media (max-width: 560px) { .a-card { grid-template-columns: 34px 1fr; } .a-card .off-actions { grid-column: 1 / -1; justify-content: flex-start; } }
+
+@media (max-width: 700px) {
+  .w-menu { min-width: 0; width: min(320px, calc(100vw - 24px)); position: fixed; right: 12px; top: 56px; }
+  .w-scrub { bottom: 64px; height: 18px; }
+}

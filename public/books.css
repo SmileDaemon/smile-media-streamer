@@ -1,0 +1,55 @@
+/* Books (books.js): shelf, details, reader. Uses the theme variables from style.css. */
+.bk-view { display: grid; gap: 14px; }
+.bk-head { flex-wrap: wrap; gap: 6px; }
+.bk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px 14px; }
+.bk-card { cursor: pointer; display: grid; gap: 3px; align-content: start; border-radius: 8px; min-width: 0; }
+.bk-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.bk-cover { position: relative; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; background: var(--panel2); display: grid; place-items: center; margin-bottom: 4px; }
+.bk-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.blur-adult .bk-cover.adult img { filter: blur(22px); }
+.bk-ph { font-size: 40px; opacity: .5; }
+.bk-badge { position: absolute; left: 6px; bottom: 6px; background: rgba(0,0,0,.75); color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 4px; }
+.bk-title { font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bk-details { display: grid; grid-template-columns: auto 1fr; gap: 18px; }
+.bk-big { width: 180px; border-radius: 8px; align-self: start; }
+.bk-text { min-width: 0; grid-column: -2 / -1; }
+.bk-edit { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.bk-edit input { flex: 1 1 140px; }
+
+.rd { position: fixed; inset: 0; z-index: 900; background: var(--bg); display: flex; flex-direction: column; }
+.rd-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; padding-top: max(6px, env(safe-area-inset-top)); border-bottom: 1px solid var(--line); background: var(--panel); }
+.rd-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-tools { display: inline-flex; gap: 4px; align-items: center; min-width: 0; }
+.rd-toc { max-width: 200px; }
+.rd-pos { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rd-body { flex: 1; min-height: 0; overflow: auto; display: flex; outline: none; }
+.rd-msg { margin: auto; }
+.rd-page { margin: auto; display: block; user-select: none; }
+.rd-page.page { max-width: 100%; max-height: 100%; object-fit: contain; }
+.rd-page.wide { width: 100%; height: auto; max-width: 1400px; }
+.rd-frame { flex: 1; width: 100%; border: 0; background: var(--bg); }
+.rd-body .rd-text { display: block; width: 100%; max-width: 44em; margin: 0 auto; padding: 24px 18px 60px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; align-self: flex-start; }
+
+@media (max-width: 700px) {
+  .bk-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 14px 10px; }
+  .bk-details { grid-template-columns: 1fr; }
+  .bk-big { width: 120px; }
+  .rd-bar { flex-wrap: wrap; }
+  .rd-title { order: -1; flex: 1 1 100%; }
+  .rd-bar .btn, .rd-bar .icon-btn { min-height: 44px; min-width: 44px; }
+  .rd-toc { max-width: 40vw; }
+}
+
+/* phones and tablets (mobile.js): the reader's bar is one row; its other buttons are in a panel under ⋯ */
+.rd-touch .rd-bar { position: relative; flex-wrap: nowrap; z-index: 1; }
+.rd-touch .rd-title { order: 0; flex: 1 1 0; }
+.rd-touch .rd-bar .btn, .rd-touch .rd-bar .icon-btn { min-height: 44px; min-width: 44px; }
+.rd-touch .rd-sheet { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-wrap: wrap; gap: 6px; padding: 8px 10px; background: var(--panel); border-bottom: 1px solid var(--line); box-shadow: 0 8px 20px rgba(0,0,0,.4); }
+.rd-touch.rd-more-on .rd-sheet { display: flex; }
+.rd-touch .rd-sheet .rd-tools { flex: 1 1 100%; flex-wrap: wrap; gap: 6px; }
+.rd-touch .rd-sheet .rd-toc { flex: 1 1 100%; max-width: none; min-height: 44px; }
+.rd-touch.rd-nobar .rd-bar { display: none; }
+.rd-touch .rd-body { touch-action: pan-x pan-y; } /* pinching zooms the page picture, not the whole app */
+.rd-touch.rd-nobar { padding-top: env(safe-area-inset-top); }
+.rd-touch .rd-body { padding-bottom: env(safe-area-inset-bottom); }
+body.android-app .rd-bar [title^="Full screen"] { display: none; } /* the app's full screen turns sideways (it's for videos): tap the middle of the page to hide the bar */

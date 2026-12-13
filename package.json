@@ -1,0 +1,92 @@
+{
+  "name": "smile-video-viewer",
+  "productName": "Smile Media Streamer",
+  "version": "1.4.0",
+  "description": "Private local media library with a built-in player and reader",
+  "author": "Smile Media Streamer",
+  "main": "electron/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "server": "node server.js",
+    "predist": "node tools/build-guard.js",
+    "dist": "electron-builder --win nsis portable",
+    "release": "npm run dist && node tools/make-latest.js",
+    "predist:public": "node tools/build-guard.js",
+    "dist:public": "electron-builder --win nsis portable --config build/public.config.js",
+    "android": "node tools/build-android.js"
+  },
+  "build": {
+    "appId": "local.videobrowser.app",
+    "productName": "Smile Media Streamer",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "server.js",
+      "lib/**",
+      "public/**",
+      "apk/**",
+      "electron/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "electron/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Smile Media Streamer",
+      "artifactName": "SmileMediaStreamer-${version}-setup.exe",
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh"
+    },
+    "portable": {
+      "artifactName": "SmileMediaStreamer-${version}-portable.exe"
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "mp4",
+          "m4v",
+          "webm",
+          "mkv",
+          "mov",
+          "ogv"
+        ],
+        "name": "Video",
+        "description": "Video file",
+        "role": "Viewer",
+        "icon": "electron/icon.png"
+      },
+      {
+        "ext": [
+          "avi",
+          "wmv",
+          "flv",
+          "mpg",
+          "mpeg",
+          "ts",
+          "3gp"
+        ],
+        "name": "Video (convertible)",
+        "description": "Video file",
+        "role": "Viewer",
+        "icon": "electron/icon.png"
+      }
+    ]
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "qrcode-generator": "^2.0.4"
+  }
+}

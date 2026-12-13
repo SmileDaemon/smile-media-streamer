@@ -1,0 +1,33 @@
+// Smile Media Streamer login server (Cloudflare Worker + D1). Setting it up: README.md in this folder.
+// Nothing personal goes in this file (it may be published): the sender address, Google keys and the rest are secrets.
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "smile-media-streamer-login",
+	"main": "src/index.js",
+	"compatibility_date": "2026-11-01",
+	"workers_dev": true,
+	// once a day: delete expired codes, lockouts, unfinished Google sign-ins and never-confirmed accounts
+	"triggers": {
+		"crons": [
+			"17 4 * * *"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			// no database_id: the first `npx wrangler deploy` creates the database, and wrangler finds it by this name after
+			// that. The Worker makes its own tables on first use (src/schema.js). The first deploy writes the new database's
+			// id here: delete that line again before publishing (it is your account's, and isn't needed).
+			"database_name": "smile-media-streamer-login"
+		}
+	],
+	"vars": {
+		"SENDER_NAME": "Smile Media Streamer"
+	}
+	// Secrets, set with `npx wrangler secret put <NAME>` (README.md), never written in this file:
+	//   PEPPER                a long random value mixed into every stored password check (required)
+	//   BREVO_KEY             the Brevo API key that sends the sign-in emails
+	//   SENDER_EMAIL          the address the emails come from (verified in Brevo)
+	//   GOOGLE_CLIENT_ID      Google sign-in: the OAuth client ID from Google Cloud
+	//   GOOGLE_CLIENT_SECRET  Google sign-in: its client secret
+}

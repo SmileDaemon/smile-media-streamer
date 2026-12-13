@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Smile Media Streamer</title>
+<link rel="icon" href="/icon-192.png" type="image/png">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/branding.css">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/watching.css">
+<link rel="stylesheet" href="/books.css">
+<link rel="stylesheet" href="/encoder-extras.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0f1115">
+</head>
+<body>
+
+<!-- Login / first-run setup -->
+<section id="auth" class="auth hidden">
+  <form id="authForm" class="auth-card" autocomplete="on">
+    <div class="brand big"><img src="/logo.png" alt=""> Smile Media Streamer</div>
+    <p id="authIntro" class="muted"></p>
+    <label>Username <input id="authUser" name="username" autocomplete="username" required></label>
+    <label>Password <input id="authPass" name="password" type="password" autocomplete="current-password" required></label>
+    <label id="authConfirmWrap" class="hidden">Confirm password <input id="authConfirm" type="password" autocomplete="new-password"></label>
+    <div id="authError" class="error" role="alert"></div>
+    <button id="authBtn" class="btn primary" type="submit">Sign in</button>
+  </form>
+</section>
+
+<!-- Main app -->
+<section id="app" class="hidden">
+  <header class="topbar">
+    <button id="menuBtn" class="icon-btn mobile-only" title="Menu">☰</button>
+    <div class="brand"><img src="/logo.png" alt=""> <span>Smile Media Streamer</span></div>
+    <div class="search">
+      <input id="search" type="search" placeholder="Search titles, tags, folders…  (tag:comedy  -trailer)" autocomplete="off">
+    </div>
+    <select id="sort" title="Sort">
+      <option value="title">Title A–Z</option>
+      <option value="added">Recently added</option>
+      <option value="watched">Recently watched</option>
+      <option value="size">Largest</option>
+      <option value="duration">Longest</option>
+      <option value="folder">Folder</option>
+      <option value="rating">Highest rated</option>
+    </select>
+    <button id="saveSearchBtn" class="icon-btn hidden" title="Save this search as a smart collection">☆</button>
+    <button id="openFileBtn" class="icon-btn desktop-only" title="Open a video file (Ctrl+O)">📂</button>
+    <button id="rescanBtn" class="icon-btn" title="Rescan folders">⟳</button>
+    <button id="settingsBtn" class="icon-btn" title="Settings">⚙</button>
+    <button id="updateBanner" class="btn small primary hidden" type="button"></button>
+    <button id="logoutBtn" class="btn ghost" title="Sign out"><span id="whoami"></span><span class="sep"> · </span>Sign out</button>
+  </header>
+
+  <div class="layout">
+    <aside id="sidebar" class="sidebar">
+      <nav id="views"></nav>
+      <h4 id="collectionsHead" class="hidden">Collections</h4>
+      <nav id="collectionList"></nav>
+      <h4>Tags</h4>
+      <div id="tagList" class="tag-list"></div>
+      <h4>Folders</h4>
+      <nav id="folderList"></nav>
+    </aside>
+
+    <main class="main">
+      <div id="activeFilters" class="active-filters"></div>
+      <div id="bulkBar" class="bulk-bar hidden">
+        <strong id="bulkCount"></strong>
+        <input id="bulkTag" list="tagSuggestions" placeholder="tag name">
+        <button id="bulkAdd" class="btn primary small">Add tag</button>
+        <button id="bulkRemove" class="btn small">Remove tag</button>
+        <select id="bulkSection" class="small-select" title="Move selected videos to a section">
+          <option value="">Move to section…</option>
+          <option value="auto">Auto-detect</option>
+          <option value="none">Regular</option>
+          <option value="anime">Anime</option>
+          <option value="adult" class="adult-only">Adult</option>
+        </select>
+        <span class="editor-only">
+          <button id="bulkSeries" class="btn small" type="button">Set series…</button>
+          <button id="bulkRename" class="btn small" type="button">Find &amp; replace in titles…</button>
+          <button id="bulkResetTitles" class="btn small" type="button">Reset titles</button>
+          <select id="bulkAge" class="small-select" title="Age rating for kids profiles">
+            <option value="">Age rating…</option><option value="G">G</option><option value="PG">PG</option><option value="PG-13">PG-13</option>
+            <option value="R">R</option><option value="NC-17">NC-17</option><option value="unrated">Unrated</option><option value="auto">Use looked-up rating</option>
+          </select>
+        </span>
+        <button id="bulkOrganize" class="btn small admin-only" type="button" title="Move episodes into Show / Season N folders">Organize into folders…</button>
+        <button id="bulkPlaylist" class="btn small" type="button" title="Add the selected videos to a playlist">＋ Playlist</button>
+        <button id="bulkAll" class="btn ghost small">Select all shown</button>
+        <button id="bulkClear" class="btn ghost small">Clear</button>
+      </div>
+      <div id="grid" class="grid"></div>
+      <div id="empty" class="empty hidden"></div>
+    </main>
+  </div>
+</section>
+
+<!-- Player -->
+<section id="player" class="player hidden" aria-modal="true" role="dialog">
+  <!-- Details screen: shown when a video is selected, before it plays -->
+  <div id="detailsHero" class="details-hero">
+    <div id="dPoster" class="d-poster"></div>
+    <div class="d-actions">
+      <button id="dPlay" class="btn primary big" type="button">▶ Play</button>
+      <button id="dRestart" class="btn big hidden" type="button" title="Play from the beginning">↺ Start over</button>
+    </div>
+    <p id="dMeta" class="d-meta muted"></p>
+    <div id="dExtra" class="d-extra"></div>
+  </div>
+  <div class="player-video">
+    <!-- Playback bar: only controls, no file details. Auto-hides while the video plays. -->
+    <div id="playTop" class="play-top">
+      <button id="pBack" class="btn ghost small" type="button" title="Back to details (Esc)">← Details</button>
+      <span class="spacer"></span>
+      <button id="pPrev" class="icon-btn" type="button" title="Previous (Shift+P)">⏮</button>
+      <button id="pNext" class="icon-btn" type="button" title="Next (Shift+N)">⏭</button>
+      <select id="pSubs" class="pt-select hidden" title="Subtitles"></select>
+      <select id="pSpeed" class="pt-select" title="Playback speed">
+        <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option>
+        <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option>
+      </select>
+      <button id="pLoop" class="btn ghost small" type="button" title="A–B loop: first click sets A, second sets B, third clears">A–B</button>
+      <button id="pMark" class="icon-btn" type="button" title="Add a bookmark here (B)">🔖</button>
+      <div id="pMarkers" class="pt-menu hidden">
+        <button id="pMarkersBtn" class="btn ghost small" type="button" title="Intro and credits markers for this show">Intro…</button>
+        <div id="pMarkersMenu" class="pt-menu-list hidden">
+          <button type="button" data-mark="introStart">Intro starts here</button>
+          <button type="button" data-mark="introEnd">Intro ends here</button>
+          <button type="button" data-mark="credits">Credits start here</button>
+          <button type="button" data-mark="clear">Clear markers</button>
+        </div>
+      </div>
+      <button id="pCast" class="icon-btn" type="button" title="Cast to a TV">📺</button>
+      <button id="pMini" class="icon-btn desktop-only" type="button" title="Mini player">⧉</button>
+      <button id="pClose" class="icon-btn" type="button" title="Close and return to the library">✕</button>
+    </div>
+    <div class="stage">
+      <video id="video" controls playsinline></video>
+      <div id="vlcHost" class="vlc-host hidden" title="Click to play/pause · double-click for fullscreen"></div>
+      <div id="unsupported" class="unsupported hidden"></div>
+      <div id="soundHint" class="sound-hint hidden"></div>
+      <button id="skipBtn" class="skip-btn hidden" type="button"></button>
+      <div id="castBar" class="cast-bar hidden"></div>
+    </div>
+    <!-- Controls for VLC playback (the browser's own controls are used otherwise) -->
+    <div id="pbar" class="pbar hidden">
+      <button id="pbPlay" class="icon-btn" title="Play/pause (Space)">▶</button>
+      <span id="pbTime" class="pb-time">0:00</span>
+      <input id="pbSeek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek">
+      <span id="pbDur" class="pb-time">0:00</span>
+      <select id="pbAudio" class="pb-select hidden" title="Audio track"></select>
+      <select id="pbSubs" class="pb-select hidden" title="Subtitles"></select>
+      <button id="pbMute" class="icon-btn" title="Mute (M)">🔊</button>
+      <input id="pbVol" type="range" min="0" max="100" value="100" aria-label="Volume">
+      <span id="pbEngine" class="pb-engine"></span>
+      <button id="pbFull" class="icon-btn" title="Fullscreen (F)">⛶</button>
+    </div>
+  </div>
+  <aside class="player-info">
+    <div class="player-top">
+      <button id="prevBtn" class="icon-btn" title="Previous (Shift+P)">⏮</button>
+      <button id="nextBtn" class="icon-btn" title="Next (Shift+N)">⏭</button>
+      <span class="spacer"></span>
+      <button id="closePlayer" class="icon-btn" title="Close (Esc)">✕</button>
+    </div>
+    <div class="title-row">
+      <h2 id="pTitle" title="Click to rename"></h2>
+      <button id="favBtn" class="icon-btn fav" title="Favorite">☆</button>
+    </div>
+    <input id="pTitleEdit" class="hidden title-edit">
+    <p id="pSub" class="muted small"></p>
+
+    <div id="pRating" class="rating-row"></div>
+    <textarea id="pNote" class="note" rows="2" maxlength="2000" placeholder="Private note (only you can see it)"></textarea>
+
+    <h4>Tags</h4>
+    <div id="pTags" class="chips"></div>
+    <form id="tagForm" class="tag-form editor-only">
+      <input id="tagInput" list="tagSuggestions" placeholder="Add a tag and press Enter" maxlength="40" autocomplete="off">
+    </form>
+
+    <h4 class="editor-only">Section</h4>
+    <select id="sectionSelect" class="series-input editor-only">
+      <option value="auto">Auto-detect</option>
+      <option value="none">Regular (Shows / Movies)</option>
+      <option value="anime">Anime</option>
+      <option value="adult" class="adult-only">Adult</option>
+    </select>
+
+    <div class="editor-only">
+      <h4 id="seriesLabel">Series / collection</h4>
+      <input id="seriesInput" class="series-input" placeholder="Auto-detected — type to override" maxlength="120" autocomplete="off" list="seriesSuggestions">
+      <p class="muted small">Videos with the same name here are grouped together. Clear it to go back to auto-detect.</p>
+    </div>
+
+    <h4>File</h4>
+    <dl id="pFile" class="file-info"></dl>
+    <div class="row-btns">
+      <button id="miniBtn" class="btn small desktop-only" type="button" title="Keep watching in a small always-on-top window">⧉ Mini player</button>
+      <button id="revealBtn" class="btn small hidden" type="button">Show in folder</button>
+      <button id="engineBtn" class="btn small hidden" type="button"></button>
+    </div>
+    <div id="convertBox" class="convert-box"></div>
+    <p class="muted small keys">Space play/pause · ←/→ seek 5s · F fullscreen · M mute · Esc close</p>
+  </aside>
+</section>
+
+<!-- Settings -->
+<dialog id="settings" class="settings">
+  <div class="settings-head"><h2>Settings</h2><button class="icon-btn" id="closeSettings">✕</button></div>
+
+  <div class="admin-only">
+  <p class="wiz-again"><button id="wizardBtn" class="btn ghost small" type="button">✨ Run setup wizard</button></p>
+  <h3>Library folders</h3>
+  <ul id="dirList" class="list"></ul>
+  <form id="dirForm" class="row">
+    <input id="dirInput" placeholder="e.g. D:\Movies  or  C:\Users\you\Videos" required>
+    <button id="browseBtn" type="button" class="btn primary hidden">Browse…</button>
+    <button class="btn">Add folder</button>
+  </form>
+  <div id="dirError" class="error"></div>
+
+  <h3>Tools</h3>
+  <p id="ffStatus" class="muted small"></p>
+  <form id="ffForm" class="row">
+    <input id="ffPath" placeholder="Path to ffmpeg.exe (leave empty to auto-detect)">
+    <button id="ffBrowse" type="button" class="btn desktop-only">Browse…</button>
+    <button class="btn">Save</button>
+    <button id="ffCheck" type="button" class="btn ghost">Check again</button>
+  </form>
+  <div id="ffMsg" class="error"></div>
+  <p id="vlcStatus" class="muted small"></p>
+  <form id="vlcForm" class="row">
+    <input id="vlcPath" placeholder="Path to vlc.exe (leave empty to auto-detect)">
+    <button id="vlcBrowse" type="button" class="btn desktop-only">Browse…</button>
+    <button class="btn">Save</button>
+  </form>
+  <div id="vlcMsg" class="error"></div>
+  <label class="field">When a file won't play in the built-in player
+    <select id="engineSelect" class="series-input">
+      <option value="builtin">Convert it with VLC and keep using the built-in player</option>
+      <option value="vlc-fallback" class="desktop-opt">Play it in VLC inside the app</option>
+      <option value="vlc" class="desktop-opt">Always play everything in VLC inside the app</option>
+    </select>
+  </label>
+  </div>
+
+  <h3>Appearance</h3>
+  <div class="field">Color mode
+    <div class="theme-pick" id="themePick" role="radiogroup" aria-label="Color mode">
+      <label><input type="radio" name="theme" value="night"> 🌙 Night</label>
+      <label><input type="radio" name="theme" value="day"> ☀️ Day</label>
+      <label><input type="radio" name="theme" value="system"> 🖥 Match my device</label>
+    </div>
+  </div>
+  <label class="check"><input type="checkbox" id="highContrast"> High contrast (stronger colors, thick focus outlines)</label>
+  <p><button id="shortcutsBtn" class="btn ghost small" type="button">⌨ Keyboard shortcuts (press ?)</button></p>
+
+  <h3>Playback</h3>
+  <label class="field">Subtitle size
+    <select id="subSize" class="series-input"><option value="0.8">Small</option><option value="1" selected>Medium</option><option value="1.3">Large</option><option value="1.7">Extra large</option></select>
+  </label>
+  <label class="field">Turn subtitles on automatically for this language (2–3 letters, e.g. en)
+    <input id="subLang" maxlength="3" placeholder="leave empty to start with subtitles off">
+  </label>
+  <label class="check"><input type="checkbox" id="hoverPreview"> Play a short preview when hovering over a video</label>
+
+  <div class="autodel-wrap hidden">
+    <h3>After watching</h3>
+    <div id="autoDelBox"></div>
+  </div>
+
+  <h3>Privacy</h3>
+  <div class="adult-only">
+  <label class="check"><input type="checkbox" id="blurAdult"> Blur Adult thumbnails until hovered</label>
+  <p class="muted small">Adult videos never appear in other sections or their search results. They're auto-detected from folders named Adult / NSFW / XXX / 18+ or the tags “adult” / “nsfw”, or you can set a video's section by hand.</p>
+  </div>
+  <p class="muted small no-adult-only">The Adult section is turned off for your account. It's only available to accounts whose date of birth shows 18 or older.</p>
+
+  <h3>Trakt &amp; Letterboxd</h3>
+  <div id="traktBox"></div>
+
+  <div class="peer-ask-wrap hidden">
+    <h3>Libraries on other PCs</h3>
+    <div id="peerAskBox"></div>
+  </div>
+
+  <h3>Your account</h3>
+  <div id="profileBox" class="profile-box"></div>
+  <div id="ageBox" class="age-box"></div>
+  <form id="acctForm" class="stack wide">
+    <label class="field">Sign out automatically after being idle for
+      <select id="acctIdle" class="series-input">
+        <option value="0">Never</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option>
+        <option value="60">1 hour</option><option value="120">2 hours</option><option value="480">8 hours</option>
+      </select>
+    </label>
+    <label class="check desktop-flex"><input type="checkbox" id="acctSysLock"> Sign out when Windows locks</label>
+    <label class="check adult-only"><input type="checkbox" id="acctAdultLock"> Ask for my PIN (or password) before showing the Adult section</label>
+    <label class="check adult-only"><input type="checkbox" id="acctHideAdult"> Hide the Adult section completely for me</label>
+    <label class="field adult-only">Adult PIN (4–8 digits; leave empty to use your password instead)
+      <input id="acctPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="unchanged">
+    </label>
+    <input id="acctPw" class="adult-only" type="password" placeholder="Current password (needed to change the PIN or turn off the Adult lock)" autocomplete="current-password">
+    <button class="btn">Save account settings</button>
+    <div id="acctMsg" class="error"></div>
+  </form>
+
+  <h3>Change password</h3>
+  <form id="pwForm" class="stack">
+    <input id="pwCurrent" type="password" placeholder="Current password" autocomplete="current-password" required>
+    <input id="pwNext" type="password" placeholder="New password (8+ characters)" autocomplete="new-password" required>
+    <button class="btn">Update password</button>
+    <div id="pwMsg" class="error"></div>
+  </form>
+  <p class="muted small admin-only">Accounts, history, settings and backups are encrypted (AES-256). <a href="/recovery.html?new=1">Make a new recovery key…</a></p>
+  <div id="securityBox"></div>
+
+  <div class="admin-only">
+  <h3>Users</h3>
+  <p class="muted small">Admin: everything. Standard: browse, play and edit tags/titles. Restricted: only the sections/tags you allow; can't change shared details. Watch history, favorites, ratings and notes are separate for every user.</p>
+  <ul id="userList" class="list"></ul>
+  <form id="userForm" class="row">
+    <input id="newUser" placeholder="username" autocomplete="off" required>
+    <input id="newUserPw" type="password" placeholder="password" autocomplete="new-password" required>
+    <select id="newUserRole" class="small-select"><option value="standard">Standard</option><option value="restricted">Restricted</option><option value="kid">Kid</option><option value="admin">Admin</option></select>
+    <select id="newUserRating" class="small-select hidden" title="Highest age rating this kid can watch"><option value="G">Up to G</option><option value="PG" selected>Up to PG</option><option value="PG-13">Up to PG-13</option><option value="R">Up to R</option></select>
+    <input id="newUserBirth" type="date" class="small-select" title="Date of birth (optional: if left empty, they're asked when they first sign in)" aria-label="Date of birth (optional)">
+    <button class="btn">Add user</button>
+  </form>
+  <div id="newUserAllow" class="allow-box hidden"></div>
+  <div id="userMsg" class="error"></div>
+  <div id="ratingsBox"></div>
+
+  <h3>Guest passes</h3>
+  <div id="guestBox"></div>
+  <div id="userAgesBox"></div>
+
+  <h3>Movie &amp; show info</h3>
+  <p class="muted small">Posters, plots, cast and ratings come from <b>themoviedb.org</b>. Create a free account there, then copy your API key (Settings → API) here.</p>
+  <form id="tmdbForm" class="row">
+    <input id="tmdbKey" type="password" placeholder="TMDB API key or read-access token" autocomplete="off">
+    <button class="btn">Save</button>
+  </form>
+  <div id="tmdbMsg" class="error"></div>
+  <p class="muted small">Videos in the <b>Anime</b> section get their info from <b>MyAnimeList</b> instead. This works without a key (through Jikan, a free MAL mirror); for the official MAL API, create a Client ID at myanimelist.net → Account Settings → API and paste it here.</p>
+  <form id="malForm" class="row">
+    <input id="malKey" type="password" placeholder="MyAnimeList Client ID (optional)" autocomplete="off">
+    <button class="btn">Save</button>
+  </form>
+  <div id="malMsg" class="error"></div>
+  <div class="adult-only">
+    <label class="check"><input type="checkbox" id="adultInfoOn"> Look up info for videos in the <b>Adult</b> section</label>
+    <p class="muted small">Hentai (Adult videos with anime-style names, folders or tags) comes from <b>MyAnimeList</b>, using the key above. Other Adult videos come from <b>ThePornDB</b>: make a free account at theporndb.net, create an API token on your profile, and paste it here.</p>
+    <form id="pdbForm" class="row">
+      <input id="pdbKey" type="password" placeholder="ThePornDB API token" autocomplete="off">
+      <button class="btn">Save</button>
+    </form>
+    <div id="pdbMsg" class="error"></div>
+  </div>
+
+  <h3>Other devices</h3>
+  <p class="muted small">Watch on your phone, tablet or another PC. Only devices on your home network or your Tailscale tailnet can connect, and everyone still has to sign in.</p>
+  <label class="check"><input type="checkbox" id="netLan"> Allow devices on my home network (and Tailscale)</label>
+  <label class="check"><input type="checkbox" id="netTs"> Allow Tailscale devices only</label>
+  <div class="row"><label class="field inline">Port <input id="netPort" type="number" min="1024" max="65535" class="port-input"></label><button id="netApply" class="btn" type="button">Apply</button></div>
+  <div id="netMsg" class="error"></div>
+  <h4>Tailscale (watch from anywhere)</h4>
+  <div id="tsBox" class="ts-box"></div>
+  <div id="netUrls" class="net-urls"></div>
+
+  <h3>Other PCs</h3>
+  <div id="peersBox"></div>
+
+  <h3>Library tools</h3>
+  <div class="row-btns">
+    <button id="dupBtn" class="btn" type="button">Find duplicates…</button>
+    <button id="statsBtn" class="btn" type="button">Library stats</button>
+  </div>
+
+  <h3>Backup &amp; restore</h3>
+  <p class="muted small">One file with your users, tags, titles, sections, watch history, collections and settings (thumbnails are recreated automatically).</p>
+  <div class="row-btns">
+    <a id="backupBtn" class="btn" href="/api/backup" download>Download backup</a>
+    <label class="btn">Restore from file… <input id="restoreFile" type="file" accept=".json,application/json" hidden></label>
+  </div>
+  <div id="backupMsg" class="error"></div>
+
+  <h3>Updates</h3>
+  <p id="updStatus" class="muted small"></p>
+  <form id="updForm" class="row">
+    <input id="updFeed" placeholder="Update source: a folder or web address that holds latest.json">
+    <button class="btn">Save &amp; check</button>
+  </form>
+  <div id="updMsg" class="error"></div>
+  </div>
+  <p id="versionLine" class="muted small version-line"></p>
+</dialog>
+
+<!-- General-purpose pop-up (PIN, duplicates, organize, cast, match…) -->
+<dialog id="modal" class="settings modal">
+  <div class="settings-head"><h2 id="modalTitle"></h2><button class="icon-btn" id="modalClose" type="button">✕</button></div>
+  <div id="modalBody"></div>
+</dialog>
+
+<datalist id="tagSuggestions"></datalist>
+<datalist id="seriesSuggestions"></datalist>
+<div id="toast" class="toast"></div>
+<script src="/qrcode.js"></script>
+<script src="/offline-store.js"></script>
+<script src="/app.js"></script>
+<script src="/features.js"></script>
+<script src="/accounts.js"></script>
+<script src="/signin.js"></script>
+<script src="/agegate.js"></script>
+<script src="/wizard.js"></script>
+<script src="/show-password.js"></script>
+<script src="/android.js"></script>
+<script src="/remote.js"></script>
+<script src="/watching.js"></script>
+<script src="/maintenance.js"></script>
+<script src="/library.js"></script>
+<script src="/calendar.js"></script>
+<script src="/trakt.js"></script>
+<script src="/peers.js"></script>
+<script src="/autodelete.js"></script>
+<script src="/encoder-extras.js"></script>
+<script src="/importer.js"></script>
+<script src="/discovery.js"></script>
+<script src="/family.js"></script>
+<script src="/announce.js"></script>
+<script src="/books.js"></script>
+<script src="/usermenu.js"></script>
+<script src="/mobile.js"></script>
+</body>
+</html>

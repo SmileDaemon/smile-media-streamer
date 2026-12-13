@@ -1,0 +1,41 @@
+# Smile Media Streamer: what never goes to GitHub
+
+# Real API keys built into private builds. A blank lib/builtin-keys.example.json is committed instead:
+# copy it to lib/builtin-keys.json and fill it in to build with your own keys (the app works without it).
+lib/builtin-keys.json
+
+# Android: the APK signing key, and the SDK that tools/build-android.js downloads
+android/signing/
+android/sdk/
+android/build/
+android/out/
+*.keystore
+*.jks
+
+# The app's data (accounts, encryption key, history, thumbnails) and build output
+data/
+dist/
+apk/
+node_modules/
+
+# Login server (Cloudflare)
+cloud/login-server/node_modules/
+.wrangler/
+.dev.vars
+*.local.json
+.env
+.env.*
+
+# Claude Code sessions, housekeeping and security state (contains copies of the source)
+.claude/
+tools/*.local.*
+tools/housekeeping.js
+tools/housekeeping_hook.js
+tools/security_watch.js
+
+# Logs and leftovers
+logs/
+*.log
+vlc-help.txt
+Thumbs.db
+desktop.ini

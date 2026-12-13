@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f1115">
+<title>Saved videos · Smile Media Streamer</title>
+<link rel="icon" href="/icon-192.png" type="image/png">
+<link rel="manifest" href="/manifest.webmanifest">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/branding.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="offline-page">
+<header class="off-head">
+  <img src="/logo.png" alt="" width="28" height="28">
+  <div class="off-title">
+    <h1>Saved on this device</h1>
+    <div id="offStatus" class="muted small"></div>
+  </div>
+  <a id="offLibrary" class="btn small" href="/">Open library</a>
+</header>
+<main class="off-main">
+  <section id="offPlayer" class="off-player hidden">
+    <div class="off-player-bar">
+      <button id="offBack" class="btn small" type="button">← Back</button>
+      <span id="offNow" class="off-now"></span>
+    </div>
+    <video id="offVideo" controls playsinline preload="metadata"></video>
+  </section>
+  <section id="offList" class="off-list"></section>
+  <p id="offUsage" class="muted small"></p>
+</main>
+<script src="/offline-store.js"></script>
+<script src="/offline.js"></script>
+</body>
+</html>

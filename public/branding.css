@@ -1,0 +1,23 @@
+/* Branding — the one place to change the app's look.
+ *
+ * Colors: every accent in the app (buttons, badges, progress bars, the mini player)
+ * reads these variables. Change --brand, then set --brand-rgb to the same color as
+ * "R, G, B" (used for see-through versions), and adjust the light, dark, pale and glow shades.
+ *
+ * Logo: public/logo.png (shown in the app header, sign-in and offline pages).
+ * Icons made from it: public/icon-192.png and public/icon-512.png (browser tab and
+ * phone home screen), electron/icon.png (256×256, Windows app, installer, file types).
+ * Replace those files with the new logo at the same sizes to rebrand them.
+ */
+:root {
+  --brand: #BF00FF;
+  --brand-rgb: 191, 0, 255;
+  --brand-light: #D45CFF;
+  --brand-dark: #9300C4;   /* darker shade, used instead of --brand-light in day mode */
+  --brand-pale: #F2D6FF;   /* text on top of the brand color */
+  --brand-glow: #23142B;   /* dark tint for background glows */ 
+}
+/* Day mode tints */
+:root[data-theme="day"] {
+  --brand-glow: #F1DDFA;
+}

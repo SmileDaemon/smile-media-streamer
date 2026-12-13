@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smile Media Streamer for Android</title>
+<link rel="icon" href="/icon-192.png" type="image/png">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/branding.css">
+<link rel="stylesheet" href="/style.css">
+<meta name="theme-color" content="#0f1115">
+</head>
+<body class="android-page">
+<main class="ap-card">
+  <div class="brand big"><img src="/logo.png" alt=""> Smile Media Streamer</div>
+  <h1>Get the Android app</h1>
+  <p class="muted">The app works like the desktop app, made for your phone: the same library, player, tags, settings and offline saving, plus lock-screen and headphone controls, fullscreen in landscape, and downloads to your phone's Downloads folder.</p>
+
+  <div id="apMissing" class="ap-note hidden">The Android app hasn't been built on this PC yet. Ask the PC's owner to run <code>npm run android</code>.</div>
+  <div id="apDesktop" class="ap-note hidden">
+    Open this page on your Android phone, or scan this code with the phone's camera:
+    <div id="apQr" class="qr ap-qr"></div>
+  </div>
+
+  <ol id="apSteps" class="ap-steps">
+    <li>
+      <b>Download the app</b>
+      <div><a id="apDownload" class="btn primary" href="/android/app.apk" download>⬇ Download</a> <span id="apSize" class="muted small"></span></div>
+    </li>
+    <li>
+      <b>Install it.</b> Open the downloaded file (from the notification, or your Files app → Downloads). The first time, Android asks you to allow installing apps from your browser: tap <b>Settings</b>, turn on <b>Allow from this source</b>, then go back and tap <b>Install</b>. If Play Protect warns you about an unknown app, tap <b>More details → Install anyway</b>.
+    </li>
+    <li>
+      <b>Connect it to this PC.</b> Once it's installed, tap
+      <div><a id="apOpen" class="btn">Open the app and connect</a></div>
+      <p class="muted small">or open the app and enter this address:</p>
+      <div class="row"><code id="apAddr" class="ap-addr"></code><button id="apCopy" class="btn ghost small" type="button">Copy</button></div>
+    </li>
+  </ol>
+  <p class="muted small">You need the Tailscale app on the phone too, signed in to the same account, to reach this PC from outside your home network.</p>
+  <p><a href="/" class="btn ghost small">Continue in the browser instead →</a></p>
+</main>
+<script src="/qrcode.js"></script>
+<script src="/android-page.js"></script>
+</body>
+</html>

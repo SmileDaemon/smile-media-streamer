@@ -1,0 +1,438 @@
+// Smile Media Streamer login server: a Cloudflare Worker with a D1 database (see README.md).
+//
+// Who talks to it: each Smile Media Streamer PC, server to server, with its own PC key. Browsers only come here for
+// Google's redirect back after "Continue with Google". Phones and other devices sign in through their PC as before.
+// Passwords never reach this server: the PC stretches them with scrypt first, and only an HMAC of that is stored.
+// It knows who people are (email, optional username, Google ID), never what is in anyone's library. Roles, kids
+// profiles and who may use which PC stay on the PCs.
+
+import { SCHEMA } from './schema.js';
+
+const VERSION = 1;
+const KDF = 'scrypt:32768:8:1';                     // what the PC runs on the password (sent with each salt)
+const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
+const CODE_MINUTES = 15, FLOW_MINUTES = 10;
+const LOCK_MAX = 10, LOCK_WINDOW = 15 * MIN;        // wrong passwords per account before it is locked for a while
+const MAIL_PER_DAY = 280;                           // Brevo's free plan sends 300 a day
+
+const EMAIL = /^[^\s@"<>,;]{1,64}@[^\s@"<>,;]{1,190}\.[^\s@"<>,;]{2,63}$/;
+const USERNAME = /^[a-zA-Z0-9_.-]{3,32}$/;
+const KEY = /^[A-Za-z0-9_-]{43}$/;                  // 32 bytes from the PC's scrypt, base64url
+const SALT = /^[a-f0-9]{32}$/;
+const FLOW_ID = /^[A-Za-z0-9_-]{22}$/;
+
+const enc = new TextEncoder();
+const now = () => Date.now();
+const rand = n => crypto.getRandomValues(new Uint8Array(n));
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const sha256 = async s => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+async function hmac(key, msg) {
+  const k = await crypto.subtle.importKey('raw', enc.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', k, enc.encode(msg)));
+}
+function same(a, b) { // constant-time compare of two hex/base64 strings
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+function sixDigits() {
+  const max = 4294000000; // a multiple of 1,000,000, so every code is equally likely
+  for (;;) { const n = crypto.getRandomValues(new Uint32Array(1))[0]; if (n < max) return String(n % 1e6).padStart(6, '0'); }
+}
+const normEmail = e => { const s = String(e || '').trim().toLowerCase(); return s.length <= 254 && EMAIL.test(s) ? s : null; };
+const verifierOf = (env, key) => hmac(env.PEPPER, 'v1|' + key);
+const codeHash = (env, email, purpose, code) => hmac(env.PEPPER, `code|${purpose}|${email}|${code}`);
+const mailReady = env => env.DEV_OUTBOX === '1' || !!(env.BREVO_KEY && env.SENDER_EMAIL);
+const googleReady = env => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+// Google sends people back to this same address (PUBLIC_URL only if it has to be another one)
+const redirectUri = (env, origin) => (env.PUBLIC_URL || origin).replace(/\/+$/, '') + '/google/callback';
+
+class HttpError extends Error { constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; } }
+const fail = (status, message, extra) => { throw new HttpError(status, message, extra); };
+const EXPIRED = 'That code has expired. Ask for a new one.';
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: {
+    'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+}
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function page(status, title, text) {
+  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeHtml(title)}</title><body style="font:16px system-ui,sans-serif;background:#0f1115;color:#e8e8e8;display:grid;place-items:center;min-height:90vh;margin:0">
+<main style="max-width:28em;padding:2em;text-align:center"><h1 style="font-size:1.3em">${escapeHtml(title)}</h1><p>${escapeHtml(text)}</p></main>`,
+  { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-frame-options': 'DENY' } });
+}
+async function readJson(req) {
+  if (Number(req.headers.get('content-length') || 0) > 8192) fail(413, 'Too much data.');
+  const text = await req.text();
+  if (text.length > 8192) fail(413, 'Too much data.');
+  let j; try { j = JSON.parse(text || '{}'); } catch { fail(400, 'Bad request.'); }
+  return j && typeof j === 'object' && !Array.isArray(j) ? j : {};
+}
+
+// ---------- rate limits and lockouts (rows in `limits`) ----------
+async function bump(env, key, windowMs) {
+  const t = now();
+  return env.DB.prepare(`INSERT INTO limits (key, count, reset) VALUES (?1, 1, ?2)
+    ON CONFLICT(key) DO UPDATE SET count = CASE WHEN reset <= ?3 THEN 1 ELSE count + 1 END,
+                                   reset = CASE WHEN reset <= ?3 THEN ?2 ELSE reset END
+    RETURNING count, reset`).bind(key, t + windowMs, t).first();
+}
+async function limit(env, key, max, windowMs, message) {
+  const r = await bump(env, key, windowMs);
+  if (r.count > max) fail(429, message, { retryAt: r.reset });
+}
+async function lockedUntil(env, key, max) {
+  const r = await env.DB.prepare('SELECT count, reset FROM limits WHERE key = ?').bind(key).first();
+  return r && r.reset > now() && r.count >= max ? r.reset : 0;
+}
+const unlock = (env, key) => env.DB.prepare('DELETE FROM limits WHERE key = ?').bind(key).run();
+
+// ---------- accounts ----------
+const byId = (env, id) => env.DB.prepare('SELECT * FROM accounts WHERE id = ?').bind(id).first();
+function findAccount(env, identifier) { // an email, or the username people picked
+  const id = String(identifier || '').trim().slice(0, 254);
+  if (!id) return null;
+  return env.DB.prepare(id.includes('@') ? 'SELECT * FROM accounts WHERE email = ?' : 'SELECT * FROM accounts WHERE username = ?').bind(id).first();
+}
+const pub = a => ({ id: a.id, email: a.email, username: a.username || null, google: !!a.google_sub, password: !!a.verifier });
+function checkUsername(u) {
+  if (u === null) return null;
+  const s = String(u).trim();
+  if (!USERNAME.test(s)) fail(400, 'Usernames are 3–32 letters, numbers, or . _ -', { field: 'username' });
+  return s;
+}
+async function usernameFree(env, username, ownId) {
+  if (!username) return;
+  const t = await env.DB.prepare('SELECT id, email_verified, created FROM accounts WHERE username = ?').bind(username).first();
+  if (!t || t.id === ownId) return;
+  if (!t.email_verified && now() - t.created > DAY) { // never confirmed: the name is free again
+    await env.DB.prepare('UPDATE accounts SET username = NULL WHERE id = ?').bind(t.id).run();
+    return;
+  }
+  fail(409, 'That username is taken. Pick another one.', { field: 'username' });
+}
+function newKeyFields(b) {
+  if (!SALT.test(String(b.salt || '')) || !KEY.test(String(b.key || b.newKey || ''))) fail(400, 'Bad request.');
+  return { salt: b.salt, key: b.key || b.newKey };
+}
+
+// The password check. The PC sends the stretched key, never the password.
+async function checkPassword(env, ctx, identifier, key) {
+  if (!KEY.test(String(key || ''))) fail(400, 'Bad request.');
+  const acct = await findAccount(env, identifier);
+  const lockKey = 'lock:' + (acct ? acct.id : 'x:' + String(identifier || '').trim().toLowerCase().slice(0, 254));
+  const until = await lockedUntil(env, lockKey, LOCK_MAX);
+  if (until) fail(423, 'Too many wrong passwords. This account is locked for a few minutes.', { lockedUntil: until });
+  const pcUntil = await lockedUntil(env, `pcfail:${ctx.pc}`, 300);
+  if (pcUntil) fail(429, 'Too many wrong passwords from this PC. Try again later.', { retryAt: pcUntil });
+  const v = await verifierOf(env, key);
+  if (acct && acct.verifier && same(acct.verifier, v)) { await unlock(env, lockKey); return acct; }
+  const r = await bump(env, lockKey, LOCK_WINDOW);
+  await bump(env, `pcfail:${ctx.pc}`, HOUR);
+  fail(401, 'Wrong email, username or password.', { remaining: Math.max(0, LOCK_MAX - r.count) });
+}
+
+// ---------- email ----------
+async function sendMail(env, to, subject, text) {
+  if (env.DEV_OUTBOX === '1') { // local testing: kept in the database instead (see README.md)
+    await env.DB.prepare('INSERT INTO dev_outbox (at, to_addr, subject, body) VALUES (?1, ?2, ?3, ?4)').bind(now(), to, subject, text).run();
+    return;
+  }
+  if (!env.BREVO_KEY || !env.SENDER_EMAIL) fail(503, "The login server can't send emails yet.");
+  const html = escapeHtml(text).replace(/\n/g, '<br>').replace(/\b(\d{6})\b/, '<b style="font-size:1.6em;letter-spacing:.15em">$1</b>');
+  const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': env.BREVO_KEY, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ sender: { email: env.SENDER_EMAIL, name: env.SENDER_NAME || 'Smile Media Streamer' }, to: [{ email: to }],
+      subject, textContent: text, htmlContent: `<div style="font:15px system-ui,sans-serif">${html}</div>` }),
+  });
+  if (!r.ok) { console.error('brevo', r.status, (await r.text()).slice(0, 300)); fail(502, "The login server couldn't send the email. Try again later."); }
+}
+async function mailBudget(env, email) {
+  await limit(env, `mail:${email}`, 6, HOUR, 'Too many emails to this address. Try again in an hour.');
+  await limit(env, 'mail:day', MAIL_PER_DAY, DAY, 'The login server has sent all the emails it can today. Try again tomorrow.');
+}
+async function sendCode(env, email, purpose) {
+  await mailBudget(env, email);
+  const code = sixDigits();
+  await env.DB.prepare(`INSERT INTO codes (email, purpose, code_hash, expires, tries) VALUES (?1, ?2, ?3, ?4, 0)
+    ON CONFLICT(email, purpose) DO UPDATE SET code_hash = ?3, expires = ?4, tries = 0`)
+    .bind(email, purpose, await codeHash(env, email, purpose, code), now() + CODE_MINUTES * MIN).run();
+  const what = purpose === 'reset' ? 'set a new password' : 'confirm your email address';
+  await sendMail(env, email, `${code} is your Smile Media Streamer code`,
+    `Use this code to ${what} in Smile Media Streamer:\n\n${code}\n\nIt works for ${CODE_MINUTES} minutes. ` +
+    `If you didn't ask for it, ignore this email: nothing changes without the code.`);
+}
+async function useCode(env, email, purpose, code) {
+  const c = String(code || '').replace(/\D/g, '');
+  const row = await env.DB.prepare('SELECT * FROM codes WHERE email = ?1 AND purpose = ?2').bind(email, purpose).first();
+  if (!row || row.expires < now()) fail(400, EXPIRED, { expired: true });
+  if (row.tries >= 5) fail(429, 'Too many wrong codes. Ask for a new one.', { expired: true });
+  if (c.length !== 6 || !same(row.code_hash, await codeHash(env, email, purpose, c))) {
+    await env.DB.prepare('UPDATE codes SET tries = tries + 1 WHERE email = ?1 AND purpose = ?2').bind(email, purpose).run();
+    fail(400, 'Wrong code.', { remaining: Math.max(0, 4 - row.tries) });
+  }
+  await env.DB.prepare('DELETE FROM codes WHERE email = ?1 AND purpose = ?2').bind(email, purpose).run();
+}
+const quietly = async p => { try { await p; } catch (e) { if (!(e instanceof HttpError)) throw e; } }; // don't reveal limits
+
+// ---------- PCs ----------
+async function pcRegister(env, ip) {
+  await limit(env, `pcreg:${ip}`, env.DEV_OUTBOX === '1' ? 1000 : 20, DAY, 'Too many new PCs from this address today.');
+  const id = b64u(rand(12)), secret = b64u(rand(32));
+  await env.DB.prepare('INSERT INTO pcs (id, secret_hash, created, last_seen) VALUES (?1, ?2, ?3, ?3)').bind(id, await sha256(secret), now()).run();
+  return { pc: id, secret };
+}
+async function pcAuth(req, env) {
+  const m = /^PC ([A-Za-z0-9_-]{16})\.([A-Za-z0-9_-]{43})$/.exec(req.headers.get('authorization') || '');
+  const row = m && await env.DB.prepare('SELECT * FROM pcs WHERE id = ?').bind(m[1]).first();
+  if (!row || !same(row.secret_hash, await sha256(m[2]))) fail(401, 'This PC is not registered with the login server.', { register: true });
+  if (now() - row.last_seen > HOUR) await env.DB.prepare('UPDATE pcs SET last_seen = ?1 WHERE id = ?2').bind(now(), row.id).run();
+  return row.id;
+}
+
+// ---------- the API (POST, JSON, called by a PC) ----------
+const ROUTES = {
+  // Salt and stretching settings for a sign-in. Unknown names get a made-up salt that stays the same, so this
+  // doesn't tell anyone which emails or usernames have accounts.
+  async '/login/salt'(env, b) {
+    const a = await findAccount(env, b.identifier);
+    if (a && a.salt) return { salt: a.salt, kdf: a.kdf || KDF };
+    return { salt: (await hmac(env.PEPPER, 'salt|' + String(b.identifier || '').trim().toLowerCase())).slice(0, 32), kdf: KDF };
+  },
+  async '/login'(env, b, ctx) {
+    const a = await checkPassword(env, ctx, b.identifier, b.key);
+    if (!a.email_verified) { await quietly(sendCode(env, a.email, 'verify')); return { needsVerify: true, email: a.email }; }
+    return { account: pub(a) };
+  },
+  // A new account with a password. Nothing says whether the address already has one: its owner gets an email instead.
+  async '/register'(env, b, ctx) {
+    const email = normEmail(b.email);
+    if (!email) fail(400, 'Enter a valid email address.', { field: 'email' });
+    const username = b.username ? checkUsername(b.username) : null;
+    const { salt, key } = newKeyFields(b);
+    if (!mailReady(env)) fail(503, "The login server can't send emails yet, so new accounts can't be confirmed. Use Continue with Google, or ask the owner to finish setting up email.");
+    await limit(env, `reg:${ctx.pc}`, 30, HOUR, 'Too many sign-ups from this PC. Try again later.');
+    const existing = await env.DB.prepare('SELECT * FROM accounts WHERE email = ?').bind(email).first();
+    await usernameFree(env, username, existing?.id);
+    if (existing?.email_verified) {
+      await quietly((async () => { await mailBudget(env, email); await sendMail(env, email, 'Your Smile Media Streamer account',
+        'Someone tried to make a new Smile Media Streamer account with this email address, but it already has one.\n\n' +
+        "If it was you, sign in instead, or use \"Forgot password\" to set a new one. If it wasn't you, you can ignore this email."); })());
+      return { ok: true, verify: true };
+    }
+    const t = now(), v = await verifierOf(env, key);
+    try {
+      if (existing) await env.DB.prepare('UPDATE accounts SET username = ?1, salt = ?2, kdf = ?3, verifier = ?4, updated = ?5 WHERE id = ?6')
+        .bind(username, salt, KDF, v, t, existing.id).run();
+      else await env.DB.prepare(`INSERT INTO accounts (id, email, email_verified, username, salt, kdf, verifier, created, updated)
+        VALUES (?1, ?2, 0, ?3, ?4, ?5, ?6, ?7, ?7)`).bind(b64u(rand(16)), email, username, salt, KDF, v, t).run();
+    } catch (e) {
+      if (/UNIQUE/i.test(String(e?.message))) fail(409, 'That username is taken. Pick another one.', { field: 'username' });
+      throw e;
+    }
+    await sendCode(env, email, 'verify');
+    return { ok: true, verify: true };
+  },
+  async '/verify'(env, b) {
+    const email = normEmail(b.email);
+    if (!email) fail(400, 'Bad request.');
+    await useCode(env, email, 'verify', b.code);
+    const a = await env.DB.prepare('SELECT * FROM accounts WHERE email = ?').bind(email).first();
+    if (!a) fail(400, EXPIRED, { expired: true });
+    await env.DB.prepare('UPDATE accounts SET email_verified = 1, updated = ?1 WHERE id = ?2').bind(now(), a.id).run();
+    return { account: pub(a) };
+  },
+  async '/verify/resend'(env, b) {
+    const email = normEmail(b.email);
+    const a = email && await env.DB.prepare('SELECT email_verified FROM accounts WHERE email = ?').bind(email).first();
+    if (a && !a.email_verified) await quietly(sendCode(env, email, 'verify'));
+    return { ok: true };
+  },
+  // Forgot password (also how Google-only accounts add a password)
+  async '/reset/start'(env, b, ctx) {
+    if (!mailReady(env)) fail(503, "The login server can't send emails yet, so passwords can't be reset.");
+    await limit(env, `resetpc:${ctx.pc}`, 30, HOUR, 'Too many requests from this PC. Try again later.');
+    const a = await findAccount(env, b.identifier);
+    if (a) await quietly(sendCode(env, a.email, 'reset'));
+    return { ok: true };
+  },
+  async '/reset/finish'(env, b) {
+    const { salt, key } = newKeyFields(b);
+    const a = await findAccount(env, b.identifier);
+    if (!a) fail(400, EXPIRED, { expired: true });
+    await useCode(env, a.email, 'reset', b.code);
+    await env.DB.prepare('UPDATE accounts SET salt = ?1, kdf = ?2, verifier = ?3, email_verified = 1, updated = ?4 WHERE id = ?5')
+      .bind(salt, KDF, await verifierOf(env, key), now(), a.id).run();
+    await unlock(env, `lock:${a.id}`);
+    return { account: pub(await byId(env, a.id)) };
+  },
+  // Change the username or password, or drop the Google link. Needs the password, or a code from /reset/start.
+  async '/account/update'(env, b, ctx) {
+    let a;
+    if (b.code) { a = await findAccount(env, b.identifier); if (!a) fail(400, EXPIRED, { expired: true }); await useCode(env, a.email, 'reset', b.code); }
+    else a = await checkPassword(env, ctx, b.identifier, b.key);
+    const sets = [], vals = [];
+    if ('username' in b) {
+      const u = b.username ? checkUsername(b.username) : null;
+      await usernameFree(env, u, a.id);
+      sets.push('username = ?'); vals.push(u);
+    }
+    if (b.newKey) {
+      const { salt, key } = newKeyFields({ salt: b.salt, newKey: b.newKey });
+      sets.push('salt = ?', 'kdf = ?', 'verifier = ?'); vals.push(salt, KDF, await verifierOf(env, key));
+    }
+    if (b.removeGoogle) {
+      if (!a.verifier && !b.newKey) fail(400, 'Set a password first, or there would be no way to sign in.');
+      sets.push('google_sub = NULL');
+    }
+    if (sets.length) {
+      sets.push('updated = ?'); vals.push(now());
+      try { await env.DB.prepare(`UPDATE accounts SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, a.id).run(); }
+      catch (e) { if (/UNIQUE/i.test(String(e?.message))) fail(409, 'That username is taken. Pick another one.', { field: 'username' }); throw e; }
+    }
+    return { account: pub(await byId(env, a.id)) };
+  },
+  async '/account/delete'(env, b, ctx) {
+    let a;
+    if (b.code) { a = await findAccount(env, b.identifier); if (!a) fail(400, EXPIRED, { expired: true }); await useCode(env, a.email, 'reset', b.code); }
+    else a = await checkPassword(env, ctx, b.identifier, b.key);
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(a.id),
+      env.DB.prepare('DELETE FROM codes WHERE email = ?').bind(a.email),
+      env.DB.prepare('DELETE FROM limits WHERE key = ?').bind('lock:' + a.id),
+    ]);
+    return { ok: true, id: a.id };
+  },
+  // "Continue with Google": the PC opens the returned address in the system browser (Google refuses app webviews).
+  // Google sends the browser back here, then on to the PC's own /api/login/google/done with a one-time code, and the
+  // PC collects the account with that code. The account only ever goes to the PC that started, with the code from
+  // the browser that signed in.
+  async '/google/start'(env, b, ctx) {
+    if (!googleReady(env)) fail(501, 'Google sign-in is not set up on the login server.');
+    const ret = String(b.returnTo || '');
+    let u; try { u = new URL(ret); } catch { fail(400, 'Bad request.'); }
+    if (ret.length > 300 || !/^https?:$/.test(u.protocol) || u.username || u.password || u.search || u.hash
+      || !u.pathname.endsWith('/api/login/google/done')) fail(400, 'Bad request.');
+    await limit(env, `gflow:${ctx.pc}`, 60, HOUR, 'Too many Google sign-ins from this PC. Try again later.');
+    const id = b64u(rand(16)), verifier = b64u(rand(32));
+    await env.DB.prepare('INSERT INTO google_flows (id, pc_id, verifier, return_to, created) VALUES (?1, ?2, ?3, ?4, ?5)')
+      .bind(id, ctx.pc, verifier, u.href, now()).run();
+    const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirectUri(env, ctx.origin), response_type: 'code',
+      scope: 'openid email', state: id, prompt: 'select_account', code_challenge_method: 'S256',
+      code_challenge: b64u(await crypto.subtle.digest('SHA-256', enc.encode(verifier))) });
+    return { flow: id, url: 'https://accounts.google.com/o/oauth2/v2/auth?' + q };
+  },
+  async '/google/finish'(env, b, ctx) {
+    const id = String(b.flow || '');
+    const f = FLOW_ID.test(id) && await env.DB.prepare('SELECT * FROM google_flows WHERE id = ?').bind(id).first();
+    if (!f || f.pc_id !== ctx.pc || now() - f.created > FLOW_MINUTES * MIN) fail(400, 'This Google sign-in has expired. Try again.', { expired: true });
+    const drop = () => env.DB.prepare('DELETE FROM google_flows WHERE id = ?').bind(id).run();
+    if (f.error) { await drop(); fail(400, f.error === 'cancelled' ? 'Google sign-in was cancelled.' : f.error === 'email'
+      ? 'Google has not confirmed the email address on that Google account.' : "Google sign-in didn't work. Try again.", { expired: true }); }
+    if (!f.account_id || !f.done_hash) fail(409, 'Google sign-in is not finished yet.', { pending: true });
+    if (!same(f.done_hash, await sha256(String(b.code || '')))) {
+      if (f.tries >= 2) await drop(); else await env.DB.prepare('UPDATE google_flows SET tries = tries + 1 WHERE id = ?').bind(id).run();
+      fail(400, 'This Google sign-in has expired. Try again.', { expired: true });
+    }
+    await drop();
+    const a = await byId(env, f.account_id);
+    if (!a) fail(400, 'This Google sign-in has expired. Try again.', { expired: true });
+    return { account: pub(a) };
+  },
+};
+
+async function googleCallback(env, url) {
+  const id = url.searchParams.get('state') || '';
+  const f = FLOW_ID.test(id) && await env.DB.prepare('SELECT * FROM google_flows WHERE id = ?').bind(id).first();
+  if (!f || now() - f.created > FLOW_MINUTES * MIN || f.account_id || f.error)
+    return page(400, 'This sign-in has expired', 'Go back to Smile Media Streamer and press Continue with Google again.');
+  const back = params => new Response(null, { status: 302, headers: { location: f.return_to + '?' + new URLSearchParams({ flow: id, ...params }),
+    'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+  const failFlow = async why => { await env.DB.prepare('UPDATE google_flows SET error = ?1 WHERE id = ?2').bind(why, id).run(); return back({ error: why }); };
+  const code = url.searchParams.get('code');
+  if (!code) return failFlow('cancelled');
+  const tokenUrl = (env.DEV_OUTBOX === '1' && env.DEV_GOOGLE_TOKEN_URL) || 'https://oauth2.googleapis.com/token'; // a stand-in Google for local tests only
+  const r = await fetch(tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,
+      redirect_uri: redirectUri(env, url.origin), grant_type: 'authorization_code', code_verifier: f.verifier }) });
+  const tok = await r.json().catch(() => ({}));
+  // The ID token comes straight from Google's token endpoint over HTTPS, so its claims can be read without
+  // checking the signature (OpenID Connect Core 3.1.3.7); the issuer, audience and expiry are still checked.
+  let c = null;
+  try { c = r.ok && JSON.parse(atob(String(tok.id_token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch {}
+  if (!c || !['https://accounts.google.com', 'accounts.google.com'].includes(c.iss) || c.aud !== env.GOOGLE_CLIENT_ID
+    || !(c.exp * 1000 > now()) || !c.sub) { console.error('google token', r.status, tok.error || ''); return failFlow('google'); }
+  const email = normEmail(c.email);
+  if (!email || !(c.email_verified === true || c.email_verified === 'true')) return failFlow('email');
+  const a = await googleAccount(env, String(c.sub), email);
+  const done = b64u(rand(24));
+  await env.DB.prepare('UPDATE google_flows SET account_id = ?1, done_hash = ?2 WHERE id = ?3').bind(a.id, await sha256(done), id).run();
+  return back({ code: done });
+}
+async function googleAccount(env, sub, email) {
+  const t = now();
+  const bySub = await env.DB.prepare('SELECT * FROM accounts WHERE google_sub = ?').bind(sub).first();
+  if (bySub) return bySub;
+  const byEmail = await env.DB.prepare('SELECT * FROM accounts WHERE email = ?').bind(email).first();
+  if (byEmail) {
+    // Google vouches for the address. If it was never confirmed here, whoever set its password may not own it: drop that.
+    if (byEmail.email_verified) await env.DB.prepare('UPDATE accounts SET google_sub = ?1, updated = ?2 WHERE id = ?3').bind(sub, t, byEmail.id).run();
+    else await env.DB.prepare(`UPDATE accounts SET google_sub = ?1, email_verified = 1, username = NULL, salt = NULL, kdf = NULL,
+      verifier = NULL, updated = ?2 WHERE id = ?3`).bind(sub, t, byEmail.id).run();
+    return byId(env, byEmail.id);
+  }
+  const id = b64u(rand(16));
+  await env.DB.prepare(`INSERT INTO accounts (id, email, email_verified, google_sub, created, updated) VALUES (?1, ?2, 1, ?3, ?4, ?4)`)
+    .bind(id, email, sub, t).run();
+  return byId(env, id);
+}
+
+async function cleanup(env) {
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM limits WHERE reset < ?').bind(t),
+    env.DB.prepare('DELETE FROM codes WHERE expires < ?').bind(t),
+    env.DB.prepare('DELETE FROM google_flows WHERE created < ?').bind(t - HOUR),
+    env.DB.prepare('DELETE FROM accounts WHERE email_verified = 0 AND created < ?').bind(t - 7 * DAY),
+    env.DB.prepare('DELETE FROM dev_outbox WHERE at < ?').bind(t - DAY),
+  ]);
+}
+
+async function route(req, env) {
+  const url = new URL(req.url), p = url.pathname, m = req.method;
+  if (!env.PEPPER || env.PEPPER.length < 32) return json({ error: 'The login server is not set up yet (the PEPPER secret is missing).' }, 503);
+  if (m === 'GET' && p === '/') return json({ service: 'smile-media-streamer-login', version: VERSION, email: mailReady(env), google: googleReady(env) });
+  if (m === 'GET' && p === '/google/callback') return googleCallback(env, url);
+  if (m === 'GET' && p === '/dev/outbox' && env.DEV_OUTBOX === '1' && ['localhost', '127.0.0.1'].includes(url.hostname))
+    return json((await env.DB.prepare('SELECT * FROM dev_outbox ORDER BY at DESC LIMIT 20').all()).results);
+  if (m !== 'POST') return json({ error: 'Not found.' }, 404);
+  const body = await readJson(req);
+  if (p === '/pc/register') return json(await pcRegister(env, req.headers.get('cf-connecting-ip') || 'local'));
+  const h = Object.hasOwn(ROUTES, p) && ROUTES[p];
+  if (!h) return json({ error: 'Not found.' }, 404);
+  const pc = await pcAuth(req, env);
+  return json(await h(env, body, { pc, origin: url.origin }));
+}
+
+// The tables are made on first use (src/schema.js), once per running copy of the Worker; a failure is tried again next time
+let schemaReady = null;
+function ensureSchema(env) {
+  return schemaReady ||= env.DB.batch(SCHEMA.map(sql => env.DB.prepare(sql))).catch(e => { schemaReady = null; throw e; });
+}
+
+export default {
+  async fetch(req, env) {
+    try { await ensureSchema(env); return await route(req, env); }
+    catch (e) {
+      if (e instanceof HttpError) return json({ error: e.message, ...e.extra }, e.status);
+      console.error(e?.stack || e);
+      return json({ error: 'The login server had a problem. Try again.' }, 500);
+    }
+  },
+  async scheduled(event, env) { await ensureSchema(env); await cleanup(env); },
+};

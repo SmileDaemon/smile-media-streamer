@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mini player</title>
+<link rel="stylesheet" href="/branding.css">
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font: 13px system-ui, "Segoe UI", sans-serif; color: #fff; user-select: none; }
+  video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+  .bar { position: fixed; inset: 0 0 auto 0; display: flex; align-items: center; gap: 4px; padding: 6px 6px 18px 10px;
+    background: linear-gradient(rgba(0,0,0,.75), transparent); opacity: 0; transition: opacity .15s; -webkit-app-region: drag; }
+  .bottom { position: fixed; inset: auto 0 0 0; display: flex; align-items: center; gap: 8px; padding: 16px 10px 8px;
+    background: linear-gradient(transparent, rgba(0,0,0,.8)); opacity: 0; transition: opacity .15s; }
+  body:hover .bar, body:hover .bottom, body.paused .bar, body.paused .bottom { opacity: 1; }
+  .title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; text-shadow: 0 1px 2px #000; }
+  button { -webkit-app-region: no-drag; background: rgba(255,255,255,.12); border: 0; color: #fff; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; font-size: 14px; flex: none; }
+  button:hover { background: rgba(255,255,255,.25); }
+  #close:hover { background: var(--brand); }
+  .seek { flex: 1; height: 4px; background: rgba(255,255,255,.25); border-radius: 2px; cursor: pointer; position: relative; }
+  .seek div { position: absolute; inset: 0 auto 0 0; background: var(--brand); border-radius: 2px; }
+  .time { font-variant-numeric: tabular-nums; font-size: 11px; opacity: .85; }
+  .msg { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; color: #aaa; }
+</style>
+</head>
+<body class="paused">
+  <video id="v" playsinline></video>
+  <div class="bar">
+    <span id="title" class="title"></span>
+    <button id="expand" title="Back to main window (double-click video)">⤢</button>
+    <button id="close" title="Close">✕</button>
+  </div>
+  <div class="bottom">
+    <button id="play" title="Play/pause (Space)">▶</button>
+    <button id="next" title="Next">⏭</button>
+    <div id="seek" class="seek"><div id="fill"></div></div>
+    <span id="time" class="time"></span>
+  </div>
+  <div id="msg" class="msg" hidden></div>
+  <script src="/mini.js"></script>
+</body>
+</html>

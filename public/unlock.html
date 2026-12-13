@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unlock — Smile Media Streamer</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<section class="auth">
+  <form id="unlockForm" class="auth-card">
+    <div class="brand big"><img src="/logo.png" alt=""> Smile Media Streamer</div>
+    <h2>Account data is locked</h2>
+    <p id="reason" class="muted"></p>
+    <p class="muted small">Your accounts and history are encrypted. This happens when the data was moved to another PC or Windows account, or when the encryption key in %APPDATA%\Smile Video Viewer was deleted. Enter the recovery key you saved when the data was first encrypted.</p>
+    <label>Recovery key <input id="key" autocomplete="off" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" required></label>
+    <div id="msg" class="error" role="alert"></div>
+    <button id="btn" class="btn primary" type="submit">Unlock</button>
+  </form>
+</section>
+<script src="/unlock.js"></script>
+</body>
+</html>

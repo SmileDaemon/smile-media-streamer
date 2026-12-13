@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="referrer" content="no-referrer">
+<title>Guest · Smile Media Streamer</title>
+<link rel="icon" href="/icon-192.png" type="image/png">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/branding.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="guest-page">
+<header class="guest-head">
+  <img src="/logo.png" alt="" width="32" height="32">
+  <div class="guest-title"><h1>Smile Media Streamer</h1><p id="guestWhat" class="muted small"></p></div>
+  <button id="guestLeave" class="btn ghost small hidden" type="button">Leave</button>
+</header>
+<main id="guestMain" class="guest-main">
+  <p id="guestMsg" class="muted">Opening your guest pass…</p>
+  <div id="guestGrid" class="guest-grid"></div>
+</main>
+<section id="guestPlayer" class="guest-player hidden">
+  <div class="guest-player-bar"><button id="guestBack" class="btn small" type="button">← Back</button><b id="guestNow"></b></div>
+  <video id="guestVideo" controls playsinline preload="metadata"></video>
+</section>
+<script src="/guest.js"></script>
+</body>
+</html>

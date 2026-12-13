@@ -1,0 +1,13 @@
+{
+  "name": "smile-media-streamer-login",
+  "private": true,
+  "description": "Login server for Smile Media Streamer (Cloudflare Worker + D1). Not part of the desktop app.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node test/run.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  }
+}
