@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Privacy Policy · Smile Media Streamer</title>
+<meta name="description" content="How Smile Media Streamer, its optional login service and this website handle your information.">
+<meta name="theme-color" content="#0b0c10">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/icon-192.png">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/logo-64.png" alt="" width="34" height="34">Smile Media Streamer</a>
+    <button class="nav-toggle" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main">
+      <a href="./#features">Features</a>
+      <a href="./#how">How it works</a>
+      <a href="./#privacy">Privacy</a>
+      <a href="./#faq">FAQ</a>
+      <a href="https://github.com/SmileDaemon/smile-media-streamer">GitHub</a>
+      <a class="btn primary small" href="download.html">Download</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="legal">
+  <h1>Privacy Policy</h1>
+  <p class="updated">Effective December 13, 2026</p>
+
+  <div class="summary">
+    <ul>
+      <li><b>Your library stays on your PC.</b> Accounts, watch history and settings are stored there encrypted, and nothing is sent to us.</li>
+      <li><b>No ads, no analytics, no tracking.</b> We don't sell or share personal information, and the app sends us no usage data.</li>
+      <li><b>Online lookups are your choice.</b> Features such as posters, subtitles or Trakt contact those services directly from your PC, under their own privacy policies.</li>
+      <li><b>The optional login service keeps only what sign-in needs:</b> your email address, an optional username, a Google account ID if you use “Continue with Google”, and a check value for your password, never the password itself.</li>
+    </ul>
+  </div>
+
+  <nav class="toc" aria-label="Contents">
+    <b>Contents</b>
+    <ol>
+      <li><a href="#who">Who we are</a></li>
+      <li><a href="#scope">What this policy covers</a></li>
+      <li><a href="#local">Information kept on your devices</a></li>
+      <li><a href="#services">Online services the app uses</a></li>
+      <li><a href="#login">The optional login service</a></li>
+      <li><a href="#google">Google user data</a></li>
+      <li><a href="#website">This website</a></li>
+      <li><a href="#sharing">Selling and sharing</a></li>
+      <li><a href="#children">Children</a></li>
+      <li><a href="#security">Security</a></li>
+      <li><a href="#rights">Your choices and rights</a></li>
+      <li><a href="#changes">Changes to this policy</a></li>
+      <li><a href="#contact">Contact</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="who">1. Who we are</h2>
+  <p>Smile Media Streamer is a free media library app made by an independent developer (“we”, “us”). We publish the app, run the optional login service described below, and run this website.</p>
+
+  <h2 id="scope">2. What this policy covers</h2>
+  <ul>
+    <li><b>The app</b>: Smile Media Streamer for Windows, and the Android app and web pages it serves to your phones, tablets, TVs and other computers.</li>
+    <li><b>The login service</b>: the optional “sign in with your email or Google” service.</li>
+    <li><b>This website</b>: the pages at smiledaemon.github.io/smile-media-streamer.</li>
+  </ul>
+  <p>If someone else runs a copy of the app or their own login server, they decide what happens to the information on it, and their own policies apply.</p>
+
+  <h2 id="local">3. Information kept on your devices</h2>
+  <p>The app runs on your PC. Everything below is stored there, in the app's own data folder, and we never receive it. The person who runs the app on that PC (its admin) controls it.</p>
+  <table>
+    <thead><tr><th>What</th><th>Examples</th></tr></thead>
+    <tbody>
+      <tr><td>Accounts</td><td>Usernames, password and PIN hashes, roles, dates of birth (for age ratings and the Adult section), profile pictures, two-step sign-in secrets and recovery codes.</td></tr>
+      <tr><td>Your viewing and reading</td><td>Watch progress, history, ratings, favorites, notes, bookmarks, playlists, your place in books, and preferences.</td></tr>
+      <tr><td>Your library</td><td>Folder locations, file names, tags, titles, thumbnails, and movie, show and book info looked up online.</td></tr>
+      <tr><td>Sign-in history</td><td>The last 50 sign-ins for each account: when, whether it worked, the device's network address and browser, and where it came from (this PC, home network or Tailscale).</td></tr>
+      <tr><td>Settings and logs</td><td>Settings, including any API keys you enter, and a log of recent messages and errors (kept to about 2 MB).</td></tr>
+    </tbody>
+  </table>
+  <p>Account data, sign-in history, settings and backups are encrypted with AES-256-GCM. The encryption key is protected by Windows for your Windows account. The login data (<code>users.json</code> and <code>vault.json</code>, a few KB) is kept in <code>%APPDATA%\Smile Video Viewer</code> so accounts survive reinstalling the app; everything else stays in the app's folder.</p>
+  <p><b>Other devices.</b> When you watch on a phone, tablet, TV or another computer, it talks to your PC directly over your home network or Tailscale. Those devices keep a sign-in cookie, some preferences and, if you choose, videos saved for offline viewing in their browser or the Android app.</p>
+  <p><b>Between your devices and PCs.</b> Features such as Linked PCs, guest passes, Watch together, casting and “continue on another device” send information directly between devices you set up or link. It doesn't pass through us.</p>
+
+  <h2 id="services">4. Online services the app uses</h2>
+  <p>Some features look things up online. The app contacts these services directly from your PC, only when the feature is used or turned on, and only sends what the lookup needs. Like any internet request, each one also receives your PC's IP address. Each service's own privacy policy applies to what it receives. A PC linked to yours may do the TMDB, MyAnimeList and Comic Vine lookups for you, in which case those services see that PC's request instead.</p>
+  <table>
+    <thead><tr><th>Service</th><th>Used for</th><th>What is sent</th></tr></thead>
+    <tbody>
+      <tr><td><a href="https://www.themoviedb.org/privacy-policy">TMDB</a></td><td>Movie and show info, images, trailers, episode lists</td><td>Titles and years taken from file names, TMDB IDs, the API key</td></tr>
+      <tr><td><a href="https://myanimelist.net/about/privacy_policy">MyAnimeList</a> and Jikan</td><td>Anime info</td><td>Anime titles, the MAL Client ID if you set one</td></tr>
+      <tr><td><a href="https://anilist.co/terms">AniList</a></td><td>Anime episode lists and air dates, manga info</td><td>Anime and manga titles</td></tr>
+      <tr><td><a href="https://openlibrary.org/help/faq/privacy">Open Library</a></td><td>Book info and covers</td><td>Book titles and authors</td></tr>
+      <tr><td><a href="https://www.gamespot.com/privacy/">Comic Vine</a></td><td>Comic info</td><td>Comic titles, your API key</td></tr>
+      <tr><td><a href="https://www.opensubtitles.com/en/privacy">OpenSubtitles.com</a></td><td>Finding subtitles</td><td>The title, the languages you want, a fingerprint of the video file (made from its size and the first and last 64 KB), the API key</td></tr>
+      <tr><td><a href="https://trakt.tv/privacy">Trakt</a></td><td>Only if you link your Trakt account</td><td>Movies and episodes you finish, and your star ratings. Adult videos are never sent.</td></tr>
+      <tr><td><a href="https://theporndb.net">ThePornDB</a></td><td>Only for Adult section info, only if an adult admin adds a token</td><td>Titles of videos in the Adult section</td></tr>
+      <tr><td><a href="https://policies.google.com/privacy">YouTube</a></td><td>Playing a trailer</td><td>The trailer is shown in YouTube's privacy-enhanced player (youtube-nocookie.com). Google may receive your IP address and set cookies once it plays.</td></tr>
+      <tr><td><a href="https://tailscale.com/privacy-policy">Tailscale</a></td><td>Only if you use it, for watching away from home</td><td>Handled by Tailscale's own software and account</td></tr>
+      <tr><td>Microsoft winget</td><td>Only when you click to install ffmpeg or Tailscale</td><td>The name of the package to install</td></tr>
+      <tr><td>An update location</td><td>Only if an admin sets one in Settings → Updates</td><td>A request for the newest version from the folder or web address the admin chose</td></tr>
+    </tbody>
+  </table>
+  <p>Chromecast, smart TVs and DLNA players are reached only on your own network. The download from this website contains no API keys: features that need one stay off until you add your own key or link to a PC that has one.</p>
+
+  <h2 id="login">5. The optional login service</h2>
+  <p>The app can let people sign in with an email address (or a username they pick) and password, or with Google, through a login service we run. It is used only when the admin of the PC you use has turned it on; until then, sign-in stays on the PC.</p>
+  <h3>What the login service keeps</h3>
+  <table>
+    <thead><tr><th>Information</th><th>Why</th><th>How long</th></tr></thead>
+    <tbody>
+      <tr><td>Your email address, and whether you confirmed it</td><td>To identify your account and send you sign-in codes</td><td>Until your account is deleted. Accounts that are never confirmed are deleted after 7 days.</td></tr>
+      <tr><td>An optional username</td><td>So you can sign in with it instead of your email</td><td>Until your account is deleted</td></tr>
+      <tr><td>A check value for your password</td><td>To check your password. Your PC stretches the password with scrypt before sending it, and we store only a keyed hash of that, so the password itself never reaches us.</td><td>Until your account is deleted</td></tr>
+      <tr><td>Your Google account ID</td><td>Only if you use “Continue with Google”, to recognize you next time</td><td>Until your account is deleted</td></tr>
+      <tr><td>When the account was created and last changed</td><td>To run and secure the service</td><td>Until your account is deleted</td></tr>
+      <tr><td>One-time email codes (a hash of the code only)</td><td>To confirm your address or reset your password</td><td>15 minutes, then deleted by a daily cleanup</td></tr>
+      <tr><td>Rate-limit and lockout counters, which can include an IP address, an email address or username, or an account ID</td><td>To stop password guessing and abuse</td><td>Until the limit resets (minutes to a day)</td></tr>
+      <tr><td>Unfinished “Continue with Google” sign-ins</td><td>To finish a sign-in started on a PC</td><td>They expire after 10 minutes and are deleted by the daily cleanup</td></tr>
+      <tr><td>A random ID for each PC that uses the service, and when it was last used</td><td>To recognize each PC's requests and limit abuse</td><td>As long as the service runs</td></tr>
+    </tbody>
+  </table>
+  <p><b>What it never keeps:</b> your password, your library, watch history, profiles, roles, or anything about kids profiles (which stay on their PC and never get an account). Which PCs you may use, and what you may do on them, is decided on each PC.</p>
+  <p><b>Emails.</b> We send emails only to confirm your address, to reset your password, and to tell you if someone tries to create an account with your address. They are sent from our own Gmail account through Google's Gmail API (or through Brevo, if we set it up). We don't send newsletters or marketing.</p>
+  <p><b>Service providers.</b> The login service runs on Cloudflare Workers with a Cloudflare D1 database, uses Google for “Continue with Google”, and sends emails through Google (or Brevo, if we set it up). These providers process information for us to run the service, and may handle it in countries other than yours. See the <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>, <a href="https://policies.google.com/privacy">Google</a> and <a href="https://www.brevo.com/legal/privacypolicy/">Brevo</a> privacy policies.</p>
+
+  <h2 id="google">6. Google user data</h2>
+  <p>When you choose “Continue with Google”, we ask Google only for the basic sign-in permissions (<code>openid</code> and <code>email</code>). Google then shares your Google account ID and your email address with us.</p>
+  <ul>
+    <li>We use them only to sign you in and to link your Google account to your profile on the PC you use.</li>
+    <li>We don't use them for advertising, don't sell them, and don't share them with anyone except the providers that run the login service (above) or when the law requires it.</li>
+    <li>Nobody reads them except to keep the service secure, to comply with the law, or with your permission.</li>
+    <li>We never get access to your Gmail, contacts, files or anything else in your Google account.</li>
+  </ul>
+  <p>Smile Media Streamer's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+  <p>You can remove Smile Media Streamer's access at any time at <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>. To delete the information we hold, see <a href="#rights">Your choices and rights</a>.</p>
+
+  <h2 id="website">7. This website</h2>
+  <p>This website has no cookies, analytics or ads. It is hosted by GitHub Pages, and the downloads are served by GitHub Releases. GitHub may log technical information such as your IP address when you visit or download; see the <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>.</p>
+  <p>The download page asks GitHub's public API, from your browser, which version is newest, and remembers the answer in your browser's session storage until you close the tab.</p>
+
+  <h2 id="sharing">8. Selling and sharing</h2>
+  <p>We don't sell personal information, share it for advertising, or use it to build profiles of you. We only disclose information to the service providers named above, or if the law requires it.</p>
+
+  <h2 id="children">9. Children</h2>
+  <p>Parents can create kids profiles in the app. Those profiles, and everything about them, stay on the parent's own PC and never reach us. The login service is not meant for children under 13 (or the minimum age where you live) and doesn't create accounts for kids profiles. If you believe a child has given us personal information, contact us and we will delete it.</p>
+
+  <h2 id="security">10. Security</h2>
+  <p>On your PC, account data is encrypted at rest, passwords and PINs are hashed with scrypt and a secret pepper, repeated wrong passwords lock the account, and two-step sign-in is available. Other devices can't connect until an admin allows them, and devices outside your home network or tailnet are refused. The login service never receives passwords, stores only hashed codes, and limits attempts. No system is perfectly secure, so keep the app updated and your Windows account protected.</p>
+
+  <h2 id="rights">11. Your choices and rights</h2>
+  <ul>
+    <li><b>Data on your PC:</b> you control it. Change or delete accounts in Settings → Users, clear your history in 🕘 History, or delete the app's data folder to remove everything.</li>
+    <li><b>Online lookups:</b> remove an API key, unlink Trakt, or untick the features you don't want, and the app stops contacting that service.</li>
+    <li><b>Login service account:</b> you can ask us to see, correct or delete it. We delete the account together with its codes and lockout counters.</li>
+  </ul>
+  <p>Depending on where you live (for example under the GDPR in the EU and UK, or under California law), you may have rights to access, correct, delete or export your personal information and to object to or restrict how it is used. For the login service we rely on providing the service you asked for, and on our legitimate interest in keeping it secure. You can also complain to your local data protection authority.</p>
+
+  <h2 id="changes">12. Changes to this policy</h2>
+  <p>We may update this policy when the app or the services change. We will change the date at the top, and mention important changes in the release notes.</p>
+
+  <h2 id="contact">13. Contact</h2>
+  <p>For questions or requests about privacy, open an issue on the <a href="https://github.com/SmileDaemon/smile-media-streamer/issues">project's GitHub page</a>. Issues there are public, so please don't include personal information: say that you have a privacy request, and we'll arrange a private way to continue.</p>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="cols">
+      <a class="brand" href="./"><img src="assets/img/logo-64.png" alt="" width="34" height="34">Smile Media Streamer</a>
+      <nav aria-label="Footer">
+        <a href="./">Home</a>
+        <a href="download.html">Download</a>
+        <a href="privacy.html" aria-current="page">Privacy Policy</a>
+        <a href="terms.html">Terms of Service</a>
+        <a href="https://github.com/SmileDaemon/smile-media-streamer">GitHub</a>
+      </nav>
+    </div>
+    <p class="credits">© 2026 Smile Media Streamer.</p>
+  </div>
+</footer>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

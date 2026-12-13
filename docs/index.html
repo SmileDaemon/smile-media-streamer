@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Smile Media Streamer: your own private streaming service for Windows</title>
+<meta name="description" content="Smile Media Streamer turns the movies, shows, anime and books on your PC into a private streaming library, with a built-in player, profiles for everyone at home, and apps for your phone and TV. Free, no ads, no cloud.">
+<meta name="theme-color" content="#0b0c10">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/icon-192.png">
+<link rel="apple-touch-icon" href="assets/img/icon-192.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Smile Media Streamer">
+<meta property="og:description" content="Your own private streaming service, running on your PC. Free, no ads, no cloud.">
+<meta property="og:url" content="https://smiledaemon.github.io/smile-media-streamer/">
+<meta property="og:image" content="https://smiledaemon.github.io/smile-media-streamer/assets/img/icon-512.png">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/logo-64.png" alt="" width="34" height="34">Smile Media Streamer</a>
+    <button class="nav-toggle" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/SmileDaemon/smile-media-streamer">GitHub</a>
+      <a class="btn primary small" href="download.html">Download</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap">
+      <span class="eyebrow"><b>Free</b> · For Windows 10 &amp; 11 · Version <span data-version>1.4.0</span></span>
+      <h1>Your own streaming service, <span class="glow">running on your PC.</span></h1>
+      <p class="lead">Smile Media Streamer turns the movies, shows, anime and books on your drives into a private library with a built-in player, a profile for everyone at home, and apps for your phone and TV. No subscription, no ads, and nothing uploaded anywhere.</p>
+      <div class="cta">
+        <a class="btn primary big" href="download.html">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
+          Download for Windows
+        </a>
+        <a class="btn big" href="#features">See what it does</a>
+      </div>
+      <p class="cta-note">Installer or portable app · No account with us needed</p>
+
+      <div class="hub" role="img" aria-label="Your PC holds the library. Phones, tablets, TVs and other PCs watch from it over your home network or Tailscale.">
+        <div class="hub-device"><span class="hub-ico">📱</span><b>Phone &amp; tablet</b><span>Android app or any browser</span></div>
+        <div class="hub-link" aria-hidden="true"></div>
+        <div class="hub-center">
+          <img src="assets/img/logo-192.png" alt="" width="96" height="96">
+          <b>Your PC</b>
+          <span>Holds the library and does the work</span>
+        </div>
+        <div class="hub-link" aria-hidden="true"></div>
+        <div class="hub-device"><span class="hub-ico">📺</span><b>TV</b><span>Android TV, Chromecast, DLNA</span></div>
+      </div>
+      <div class="pills">
+        <span>Plays almost any format</span>
+        <span>Phones, tablets &amp; TVs</span>
+        <span>Profiles &amp; parental controls</span>
+        <span>Encrypted, stays on your PC</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="kicker">Features</span>
+        <h2>Everything a streaming service does, with your own files</h2>
+        <p>Point it at your folders. It sorts, names and describes everything, remembers where everyone stopped, and plays it on any screen in the house.</p>
+      </div>
+      <div class="features">
+        <article class="feature">
+          <div class="ico">🗂️</div>
+          <h3>A library that organizes itself</h3>
+          <p>Add your video folders once. New, renamed and deleted files show up by themselves within seconds.</p>
+          <ul class="ticks">
+            <li>Messy file names become clean titles, like <b>Sintel (2010)</b></li>
+            <li>Shows grouped by season, sequels into collections, anime in its own section</li>
+            <li>4K, HDR, Dolby Vision, 5.1 and Atmos labels on every card</li>
+            <li>Search filters like <code>is:unwatched rating&gt;=4</code>, saved as smart collections</li>
+          </ul>
+        </article>
+        <article class="feature">
+          <div class="ico">🎬</div>
+          <h3>Posters, plots, cast and ratings</h3>
+          <p>Each title gets its description, genres, cast and rating from TMDB, and anime from MyAnimeList.</p>
+          <ul class="ticks">
+            <li>Trailers that play right in the app</li>
+            <li>Missing episodes, and when the next one airs</li>
+            <li>An upcoming calendar for every show you follow</li>
+            <li>“Because you watched …” picks from your own library</li>
+          </ul>
+        </article>
+        <article class="feature">
+          <div class="ico">▶️</div>
+          <h3>A player that just plays</h3>
+          <p>MP4, MKV, WebM and MOV play straight away. With VLC or ffmpeg installed, everything else plays too.</p>
+          <ul class="ticks">
+            <li>Resumes where you stopped and plays the next episode</li>
+            <li><b>Skip intro</b> and <b>Next episode</b>, found automatically</li>
+            <li>Subtitles from files, inside the video, or found online</li>
+            <li>Mini player, speed, bookmarks, chapters and a sleep timer</li>
+          </ul>
+        </article>
+        <article class="feature">
+          <div class="ico">👨‍👩‍👧</div>
+          <h3>Everyone gets their own profile</h3>
+          <p>Progress, favorites, ratings and history are kept separately for every person, with a “Who's watching?” screen.</p>
+          <ul class="ticks">
+            <li>Kids profiles only see what's rated for their age</li>
+            <li>Daily screen time and a bedtime for each kid</li>
+            <li>Restricted accounts see only the sections you allow</li>
+            <li>Guest passes for visitors, for as long as you choose</li>
+          </ul>
+        </article>
+        <article class="feature">
+          <div class="ico">📱</div>
+          <h3>Phones, tablets and TVs</h3>
+          <p>Scan a QR code and your phone opens the same library. With Tailscale it works away from home too.</p>
+          <ul class="ticks">
+            <li>An Android app, also for Android TV and Google TV</li>
+            <li>Save videos on your phone to watch offline</li>
+            <li>Cast to Chromecast and smart TVs</li>
+            <li>Use your phone as a remote for the PC</li>
+          </ul>
+        </article>
+        <article class="feature">
+          <div class="ico">📚</div>
+          <h3>Books, comics and manga</h3>
+          <p>Your reading sits next to your videos, with a built-in reader on the PC, phone and tablet.</p>
+          <ul class="ticks">
+            <li>PDF, EPUB, CBZ, CBR and folders of pictures</li>
+            <li>Your page is remembered on every device</li>
+            <li>Manga reads right to left</li>
+            <li>Covers and info looked up automatically</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" class="band">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="kicker">How it works</span>
+        <h2>Up and running in a few minutes</h2>
+        <p>The PC with your files runs the app. Every other screen in the house watches from it.</p>
+      </div>
+      <div class="steps">
+        <div class="card"><h3>Install it on your PC</h3><p>Run the installer, or the portable app if you'd rather not install anything. Then create your account.</p></div>
+        <div class="card"><h3>Add your folders</h3><p>A short setup wizard asks where your videos are and sets up the rest. Every step can be skipped.</p></div>
+        <div class="card"><h3>Watch anywhere</h3><p>Watch on the PC, or turn on <b>Other devices</b> and scan the QR code with your phone, tablet or TV.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="section-head">
+        <span class="kicker">And a lot more</span>
+        <h2>Built for movie nights</h2>
+        <p>Small things that make a home library feel finished.</p>
+      </div>
+      <div class="grid">
+        <div class="card"><div class="ico">👥</div><h3>Watch together</h3><p>Share a 5-letter room code and play, pause and skip in sync on everyone's devices, with reactions and chat.</p></div>
+        <div class="card"><div class="ico">📺</div><h3>Cast to your TV</h3><p>Chromecast, Google TV and most smart TVs. Files the TV can't play are converted as they stream.</p></div>
+        <div class="card"><div class="ico">⚡</div><h3>Fast conversions</h3><p>Converts AVI, WMV and other old formats to MP4 using your graphics card, keeping the original.</p></div>
+        <div class="card"><div class="ico">🎞️</div><h3>Shared playlists</h3><p>Make lists, play them in order and share them with the rest of the house as “can watch” or “can edit”.</p></div>
+        <div class="card"><div class="ico">🖥️</div><h3>Linked PCs</h3><p>Browse a friend's or family member's library from your PC with a one-time code, and save copies if they allow it.</p></div>
+        <div class="card"><div class="ico">🕘</div><h3>History &amp; year in review</h3><p>A timeline of what you watched, your streaks, and your top shows, movies and genres of the year.</p></div>
+        <div class="card"><div class="ico">🔔</div><h3>New-episode alerts</h3><p>Know when a new episode of a show you're watching lands in the library, on the PC or on your phone.</p></div>
+        <div class="card"><div class="ico">🌙</div><h3>Overnight jobs</h3><p>Conversions, phone copies and intro detection wait until the night, so the PC is free while you use it.</p></div>
+        <div class="card"><div class="ico">🩺</div><h3>Library health</h3><p>Finds damaged, empty and duplicate files, repairs them in one click, and warns before a drive fills up.</p></div>
+        <div class="card"><div class="ico">💾</div><h3>Backups</h3><p>Scheduled backups of every account, tag, rating and setting, restored with one click.</p></div>
+        <div class="card"><div class="ico">✅</div><h3>Trakt &amp; Letterboxd</h3><p>Mark what you finish as watched on Trakt and copy your ratings, or export them for Letterboxd.</p></div>
+        <div class="card"><div class="ico">☀️</div><h3>Day &amp; night</h3><p>Dark, light or match your device, high contrast, and keyboard shortcuts for everything (press <kbd>?</kbd>).</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="privacy" class="band">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="kicker">Private by design</span>
+        <h2>Your library never leaves your PC</h2>
+        <p>There's no cloud service in the middle. Your videos, watch history and accounts stay on your computer, and other devices talk to it directly.</p>
+      </div>
+      <div class="grid">
+        <div class="card"><div class="ico">🔒</div><h3>Encrypted at rest</h3><p>Accounts, history and settings are encrypted with AES-256-GCM, with the key protected by Windows for your account.</p></div>
+        <div class="card"><div class="ico">🔑</div><h3>Strong sign-in</h3><p>Passwords are hashed with scrypt, wrong guesses lock the account, and two-step sign-in works with any authenticator app.</p></div>
+        <div class="card"><div class="ico">🚫</div><h3>No ads, no tracking</h3><p>No analytics, no telemetry and no account with us. Online lookups only happen for features you use.</p></div>
+        <div class="card"><div class="ico">🏠</div><h3>Home network first</h3><p>Other devices are off until you allow them, and devices outside your home network or tailnet are refused.</p></div>
+      </div>
+      <p class="small-print">Read the full <a href="privacy.html">Privacy Policy</a>.</p>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="kicker">FAQ</span>
+        <h2>Questions</h2>
+      </div>
+      <div class="faq">
+        <details><summary>Is it really free?</summary><p>Yes. There's no subscription, no ads and no paid tier.</p></details>
+        <details><summary>Do I need an internet connection?</summary><p>No. The library and the player work offline. The internet is only used for features that look things up, such as posters and plots, subtitles you search for, or watching away from home.</p></details>
+        <details><summary>Where do the posters and plots come from?</summary><p>From TMDB (movies and shows), MyAnimeList (anime), and Open Library, AniList and Comic Vine (books, manga and comics). The download contains no API keys: paste your own free keys in <b>⚙ All settings</b>, or link to a PC that has them. Without keys the library still works, just without the extra info.</p></details>
+        <details><summary>Which video formats does it play?</summary><p>MP4, M4V, WebM, MOV and most MKV files play in the app. Install <a href="https://www.videolan.org">VLC</a> (free) and everything else plays too, or install ffmpeg to convert files to MP4 using your graphics card.</p></details>
+        <details><summary>Why does Windows show a SmartScreen warning?</summary><p>The installer isn't code-signed yet, which costs money every year. Click <b>More info → Run anyway</b>. You can check the file's SHA-256 checksum on the <a href="download.html">download page</a>.</p></details>
+        <details><summary>How do I get the Android app?</summary><p>The Android app works together with a PC running Smile Media Streamer, so it's downloaded from your own PC: once the PC is set up, open its address on your phone and go to <code>/android</code>.</p></details>
+        <details><summary>Does it work on Mac or Linux?</summary><p>The app that holds the library runs on Windows 10 and 11. Any other computer, phone or tablet can then watch through its web browser.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="final band">
+    <div class="wrap">
+      <img class="logo" src="assets/img/logo-192.png" alt="" width="92" height="92">
+      <h2>Ready for movie night?</h2>
+      <p>Free for Windows 10 and 11. Set up in a few minutes.</p>
+      <a class="btn primary big" href="download.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
+        Download Smile Media Streamer
+      </a>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="cols">
+      <a class="brand" href="./"><img src="assets/img/logo-64.png" alt="" width="34" height="34">Smile Media Streamer</a>
+      <nav aria-label="Footer">
+        <a href="./">Home</a>
+        <a href="download.html">Download</a>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="terms.html">Terms of Service</a>
+        <a href="https://github.com/SmileDaemon/smile-media-streamer">GitHub</a>
+      </nav>
+    </div>
+    <p class="credits">© 2026 Smile Media Streamer. Movie and show info comes from <a href="https://www.themoviedb.org">TMDB</a>; this product uses the TMDB API but is not endorsed or certified by TMDB. Windows is a trademark of Microsoft. Android, Google TV and Chromecast are trademarks of Google LLC.</p>
+  </div>
+</footer>
+<script src="assets/site.js" defer></script>
+</body>
+</html>
