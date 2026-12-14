@@ -208,7 +208,7 @@ The builds aren't signed, so Windows SmartScreen warns when the installer is fir
 ## Email and Google sign-in (lib/cloudlogin.js, public/signin.js, cloud/login-server)
 
 - **Off until a login server is set**: `config.loginServer.url` (Settings → Signing in, admins on this PC only), else
-  `DEFAULT_URL` = `VB_LOGIN_SERVER` or `lib/login-server.local.json` `{ "url" }` (git-ignored, goes into builds).
+  `DEFAULT_URL` = `VB_LOGIN_SERVER` (`off` = old sign-in only, for test runs) or `lib/login-server.local.json` `{ "url" }` (git-ignored, goes into builds).
   With none, everything signs in the old way. The login server itself: cloud/login-server/README.md (setup, tests).
 - **Login server** (Cloudflare Worker + D1, `cloud/login-server/src/index.js`, tables in `src/schema.js`, made on
   first use): accounts (email, optional username, Google ID, HMAC(PEPPER) of the PC-stretched password), email codes

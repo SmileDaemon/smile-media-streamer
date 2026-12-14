@@ -209,7 +209,8 @@ const idToken = claims => ['e30', Buffer.from(JSON.stringify(claims)).toString('
   const senderClaims = { iss: 'https://accounts.google.com', aud: 'test-client.apps.googleusercontent.com', exp: Date.now() / 1000 + 600, sub: 'gsender', email: SENDER, email_verified: true };
   const full = { refresh_token: '1//test-refresh', scope: 'openid ' + SCOPE + ' https://www.googleapis.com/auth/userinfo.email' };
   const connected = async () => (await call('/dev/gmail')).j.connected;
-  r = await call('/gmail/callback?' + new URLSearchParams({ state: gstate.slice(0, -2) + 'aa', code: 'x' }));
+  const tampered = gstate.slice(0, -1) + (gstate.slice(-1) === 'a' ? 'b' : 'a'); // always differs from the real signature
+  r = await call('/gmail/callback?' + new URLSearchParams({ state: tampered, code: 'x' }));
   ok(r.status === 400 && /expired/.test(r.text), 'Gmail: a tampered link is refused', r.status);
   const old = Date.now() - 11 * 60e3, oldNonce = 'n'.repeat(22);
   const oldSig = crypto.createHmac('sha256', pepper).update(`gmail-state|${old}|${oldNonce}`).digest('hex');
