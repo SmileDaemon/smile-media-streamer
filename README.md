@@ -12,6 +12,8 @@ A private, local video library that runs as its own desktop app, with a built-in
 
 Windows 10 or 11 is needed. The installer puts the app in a folder called `SmileVideoViewer` and the portable app keeps its data in `Smile Video Viewer Data`: those are the app's earlier name, kept on purpose so updates find existing installs.
 
+**iPhone and iPad:** the iOS app, with the same library and player, has its own repository: [smile-media-streamer-ios](https://github.com/SmileDaemon/smile-media-streamer-ios). iPhones only install apps signed through Apple, so it is installed with SideStore, AltStore or Sideloadly using your Apple ID; its README says how.
+
 **Phones and TVs (Android):** the Android app only works together with a PC running Smile Media Streamer, so it isn't offered on the release page. Once the PC is set up, open the PC's address on the phone and go to **/android** to download the app from your own PC. (The file is still called `SmileVideoViewer.apk`, its earlier name, so phones that have it can update.)
 
 **Movie, show, anime and comic info:** the downloadable installer contains no API keys. The library works without them, but to get posters, plots and ratings, paste your own free keys (TMDB, MyAnimeList, Comic Vine, Trakt) in **⚙ All settings**, starting with **Movie & show info**. Or link to a PC that has keys (**Linked PCs**): as long as that PC leaves **Info lookups** ticked for yours (it's on by default), TMDB, MyAnimeList and Comic Vine info comes through that PC, and its keys never leave it. Trakt and OpenSubtitles still need your own keys.

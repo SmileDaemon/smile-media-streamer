@@ -12,6 +12,19 @@ android/out/
 *.keystore
 *.jks
 
+# iOS: the iPhone/iPad app is its own repository (github.com/SmileDaemon/smile-media-streamer-ios), kept in ios/
+# with its own git. Below: anything that signs an Apple app, in case one ever lands here.
+/ios/
+xcuserdata/
+DerivedData/
+ipa/
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.cer
+*.certSigningRequest
+*.p8
+
 # The app's data (accounts, encryption key, history, thumbnails) and build output
 data/
 dist/

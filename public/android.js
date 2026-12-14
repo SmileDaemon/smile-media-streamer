@@ -2,6 +2,8 @@
 // Android integration, loaded after app.js and features.js.
 //  - Inside the Android companion app (window.android is its bridge): back button, lock-screen / headphone
 //    media controls, keep-the-screen-on while playing, and a "This phone app" part in Settings.
+//    The iPhone / iPad app (its own repository, smile-media-streamer-ios) provides the same bridge, with
+//    info().platform === 'ios' (body.ios-app).
 //  - In a phone's browser reached over Tailscale: offer the app once ("Get the Android app").
 //  - Desktop app → phone app: the desktop publishes its on-screen preferences, the phone app adopts them.
 // ---- preferences the desktop app keeps in its own window (the account's settings live on the PC already) ----
@@ -62,6 +64,9 @@ function afterSignIn(fn) {
   if (!bridge) return offerApp();
 
   document.body.classList.add('android-app');
+  // the iPhone / iPad app (smile-media-streamer-ios) provides this same bridge; info.platform tells them apart
+  const ios = info.platform === 'ios';
+  if (ios) document.body.classList.add('ios-app');
   { // "Match my device" reads better as the phone it is
     const sysPick = document.querySelector('#themePick input[value="system"]');
     if (sysPick?.parentElement.lastChild?.nodeType === 3) sysPick.parentElement.lastChild.textContent = ' 📱 Match my phone';
@@ -172,10 +177,10 @@ function afterSignIn(fn) {
   const settings = $('#settings');
   const box = el('div', { id: 'androidBox' },
     el('h3', { text: 'This phone app' }),
-    el('p', { class: 'muted small', text: `Smile Media Streamer for Android ${info.version || ''} · connected to ${info.server || location.origin}` }),
+    el('p', { class: 'muted small', text: `Smile Media Streamer for ${ios ? info.device || 'iPhone' : 'Android'} ${info.version || ''} · connected to ${info.server || location.origin}` }),
     el('div', { class: 'row-btns' },
       el('button', { class: 'btn', type: 'button', text: 'Change PC / address…', onclick: () => bridge.changeServer() }),
-      el('button', { class: 'btn', type: 'button', text: 'Check for app update', onclick: () => bridge.checkUpdate(true) }),
+      ios ? null : el('button', { class: 'btn', type: 'button', text: 'Check for app update', onclick: () => bridge.checkUpdate(true) }), // iOS: updates come from where it was installed
       el('button', { class: 'btn', type: 'button', text: 'Open Tailscale', onclick: () => bridge.openTailscale() })),
     el('h4', { text: 'Wake the PC (Wake-on-LAN)' }),
     el('div', { id: 'androidWake' }),
@@ -185,7 +190,9 @@ function afterSignIn(fn) {
       el('button', { class: 'btn', type: 'button', text: 'Use the desktop app\'s settings now', onclick: () => adoptDesktopPrefs(true) })),
     el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: store.get('syncDesktopPrefs', true),
       onchange: e => store.set('syncDesktopPrefs', e.target.checked) }), 'Keep in step: when they change on the desktop, use them here too'),
-    el('p', { class: 'muted small', text: 'Downloads (⬇ Download) go to your phone\'s Downloads folder. 📱 Save on this device keeps a copy inside the app for watching offline (needs the Tailscale HTTPS address).' }));
+    el('p', { class: 'muted small', text: ios
+      ? `Downloads (⬇ Download) go to the Files app (On My ${info.device || 'iPhone'} › Smile Media Streamer) and keep going with the app closed. 📷 Captures go to Photos.`
+      : 'Downloads (⬇ Download) go to your phone\'s Downloads folder. 📱 Save on this device keeps a copy inside the app for watching offline (needs the Tailscale HTTPS address).' }));
   const head = settings.querySelector('.settings-body') || settings;
   const ref = [...settings.querySelectorAll('h3')].find(h => /Other devices/.test(h.textContent));
   ref ? ref.before(box) : head.append(box);
@@ -197,11 +204,13 @@ function afterSignIn(fn) {
     const renderAlerts = () => alertsBox.replaceChildren(
       el('h4', { text: 'New episodes when the app is closed' }),
       el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: bridge.alertsOn(), onchange: e => setBgAlerts(e.target.checked) }),
-        ' Check the PC for new episodes about once an hour and show a notification'),
+        ios ? ' Check the PC for new episodes now and then (iOS picks when, at most about once an hour) and show a notification'
+          : ' Check the PC for new episodes about once an hour and show a notification'),
       el('p', { class: 'muted small', text: 'Works whenever this phone can reach the PC (Tailscale connected, or on the home network). It uses a key that can only read the new-episode list; turning this off deletes it.' }));
     async function setBgAlerts(on) {
       try {
-        if (on) { const r = await api('/api/alert-token', { method: 'POST', body: { device: `Android app${info.android ? ' (Android ' + info.android + ')' : ''}` } }); bridge.setAlerts(r.token); }
+        const device = ios ? `${info.device || 'iPhone'} app${info.ios ? ' (iOS ' + info.ios + ')' : ''}` : `Android app${info.android ? ' (Android ' + info.android + ')' : ''}`;
+        if (on) { const r = await api('/api/alert-token', { method: 'POST', body: { device } }); bridge.setAlerts(r.token); }
         else { const old = bridge.alertToken(); bridge.setAlerts(''); if (old) await api('/api/alert-token', { method: 'POST', body: { revoke: old } }); }
         renderAlerts(); return true;
       } catch (e) { toast(e.message); renderAlerts(); return false; }
