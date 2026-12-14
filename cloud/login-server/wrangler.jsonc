@@ -29,6 +29,4 @@
 	//   GOOGLE_CLIENT_ID      the OAuth client ID from Google Cloud (Google sign-in and the Gmail emails)
 	//   GOOGLE_CLIENT_SECRET  its client secret
 	//   GMAIL_USER            the Gmail account the sign-in emails come from (connected once at /gmail/connect)
-	//   BREVO_KEY             instead of Gmail, with a domain of your own: the Brevo API key
-	//   SENDER_EMAIL          and the address on that domain the emails come from
 }

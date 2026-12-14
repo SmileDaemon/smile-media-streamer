@@ -104,14 +104,12 @@ Open `https://smile-media-streamer-login.<your-subdomain>.workers.dev/gmail/conn
   apps. It is your own app, and only this one account ever grants it: choose **Advanced → Go to … (unsafe)**.
 - Tick **"Send email on your behalf"** and choose **Continue**. The login server can only send from the account, not
   read its mail. The page then says **Gmail connected**.
+- **"Access blocked: … has not completed the Google verification process"** means the app is still "Testing": go
+  back to step 4.4, choose **Publish app** under **Audience** so it says "In production", and open the link again.
 
 The login server keeps Google's key for this sealed in its database. It sends at most 280 emails a day and 6 an hour
 to any one address, well under Gmail's limit. If the codes ever stop (the account's password changed, or the access
 was removed at myaccount.google.com/connections), open `/gmail/connect` again.
-
-**With a domain of your own instead:** Brevo (brevo.com) can send from it once the domain is authenticated there. Set
-`BREVO_KEY` (its API key) and `SENDER_EMAIL` (an address on your domain) as secrets. A connected Gmail account is
-used first when there is one.
 
 ### 6. Check it
 

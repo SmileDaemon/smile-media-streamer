@@ -14,7 +14,7 @@ const KDF = 'scrypt:32768:8:1';                     // what the PC runs on the p
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const CODE_MINUTES = 15, FLOW_MINUTES = 10;
 const LOCK_MAX = 10, LOCK_WINDOW = 15 * MIN;        // wrong passwords per account before it is locked for a while
-const MAIL_PER_DAY = 280;                           // Brevo's free plan sends 300 a day
+const MAIL_PER_DAY = 280;                           // well under Gmail's ~500 a day for a personal account
 
 const EMAIL = /^[^\s@"<>,;]{1,64}@[^\s@"<>,;]{1,190}\.[^\s@"<>,;]{2,63}$/;
 const USERNAME = /^[a-zA-Z0-9_.-]{3,32}$/;
@@ -45,9 +45,7 @@ function sixDigits() {
 const normEmail = e => { const s = String(e || '').trim().toLowerCase(); return s.length <= 254 && EMAIL.test(s) ? s : null; };
 const verifierOf = (env, key) => hmac(env.PEPPER, 'v1|' + key);
 const codeHash = (env, email, purpose, code) => hmac(env.PEPPER, `code|${purpose}|${email}|${code}`);
-// Emails go out from the Gmail account the owner connected at /gmail/connect (README.md step 4), or through Brevo
-// with a domain of your own
-const brevoReady = env => !!(env.BREVO_KEY && env.SENDER_EMAIL);
+// Emails go out from the Gmail account the owner connected at /gmail/connect (README.md step 5)
 async function gmailLink(env) { // the connected account, while it is still the one GMAIL_USER names
   const who = normEmail(env.GMAIL_USER);
   if (!who || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return null;
@@ -55,7 +53,7 @@ async function gmailLink(env) { // the connected account, while it is still the 
   let g = null; try { g = row && JSON.parse(row.value); } catch {}
   return g && g.user === who && g.token ? g : null;
 }
-const mailReady = async env => env.DEV_OUTBOX === '1' || brevoReady(env) || !!(await gmailLink(env));
+const mailReady = async env => env.DEV_OUTBOX === '1' || !!(await gmailLink(env));
 const gmailTokens = {}; // the current access token, kept for this running copy of the Worker
 const tokenUrlOf = env => (env.DEV_OUTBOX === '1' && env.DEV_GOOGLE_TOKEN_URL) || 'https://oauth2.googleapis.com/token'; // a stand-in Google for local tests only
 const googleReady = env => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
@@ -156,29 +154,19 @@ async function sendMail(env, to, subject, text) {
     return;
   }
   const g = await gmailLink(env);
-  if (!g && !brevoReady(env)) fail(503, "The login server can't send emails yet.");
+  if (!g) fail(503, "The login server can't send emails yet.");
   const html = escapeHtml(text).replace(/\n/g, '<br>').replace(/\b(\d{6})\b/, '<b style="font-size:1.6em;letter-spacing:.15em">$1</b>');
-  if (g) {
-    try {
-      const opts = { fetch: (u, o) => fetch(u, o), tokenUrl: tokenUrlOf(env), clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET,
-        refreshToken: await unseal(env.PEPPER, g.token), cache: gmailTokens };
-      const message = buildMessage({ from: g.user, fromName: env.SENDER_NAME || 'Smile Media Streamer', to, subject, text,
-        html: `<div style="font:15px system-ui,sans-serif">${html}</div>` });
-      try { await sendGmail({ fetch: opts.fetch, token: await accessToken(opts), message }); }
-      catch (e) { if (e.status !== 401) throw e; gmailTokens.token = null; await sendGmail({ fetch: opts.fetch, token: await accessToken(opts), message }); }
-    } catch (e) {
-      console.error('gmail', e.status || '', String(e.message).slice(0, 200), e.reconnect ? '(connect Gmail again: open /gmail/connect)' : '');
-      fail(502, "The login server couldn't send the email. Try again later.");
-    }
-    return;
+  try {
+    const opts = { fetch: (u, o) => fetch(u, o), tokenUrl: tokenUrlOf(env), clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET,
+      refreshToken: await unseal(env.PEPPER, g.token), cache: gmailTokens };
+    const message = buildMessage({ from: g.user, fromName: env.SENDER_NAME || 'Smile Media Streamer', to, subject, text,
+      html: `<div style="font:15px system-ui,sans-serif">${html}</div>` });
+    try { await sendGmail({ fetch: opts.fetch, token: await accessToken(opts), message }); }
+    catch (e) { if (e.status !== 401) throw e; gmailTokens.token = null; await sendGmail({ fetch: opts.fetch, token: await accessToken(opts), message }); }
+  } catch (e) {
+    console.error('gmail', e.status || '', String(e.message).slice(0, 200), e.reconnect ? '(connect Gmail again: open /gmail/connect)' : '');
+    fail(502, "The login server couldn't send the email. Try again later.");
   }
-  const r = await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: { 'api-key': env.BREVO_KEY, 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ sender: { email: env.SENDER_EMAIL, name: env.SENDER_NAME || 'Smile Media Streamer' }, to: [{ email: to }],
-      subject, textContent: text, htmlContent: `<div style="font:15px system-ui,sans-serif">${html}</div>` }),
-  });
-  if (!r.ok) { console.error('brevo', r.status, (await r.text()).slice(0, 300)); fail(502, "The login server couldn't send the email. Try again later."); }
 }
 async function mailBudget(env, email) {
   await limit(env, `mail:${email}`, 6, HOUR, 'Too many emails to this address. Try again in an hour.');
@@ -425,7 +413,7 @@ async function googleAccount(env, sub, email) {
   return byId(env, id);
 }
 
-// ---------- connecting the Gmail account the emails come from (README.md, step 4) ----------
+// ---------- connecting the Gmail account the emails come from (README.md, step 5) ----------
 // The owner opens /gmail/connect once and signs in to Google as GMAIL_USER; Google asks to let this server send email
 // as that account (only send: gmail.send), and hands back a refresh token, kept sealed in `settings`. Only that one
 // account can be connected, so a visitor can't make the codes come from their address. The state is signed with
@@ -491,6 +479,10 @@ async function route(req, env) {
   if (m === 'GET' && p === '/gmail/callback') return gmailCallback(env, url);
   if (m === 'GET' && p === '/dev/gmail' && env.DEV_OUTBOX === '1' && ['localhost', '127.0.0.1'].includes(url.hostname)) // tests only
     return json({ connected: (await gmailLink(env))?.user || null });
+  if (m === 'POST' && p === '/dev/gmail/forget' && env.DEV_OUTBOX === '1' && ['localhost', '127.0.0.1'].includes(url.hostname)) { // tests only
+    await env.DB.prepare("DELETE FROM settings WHERE key = 'gmail'").run();
+    return json({ ok: true });
+  }
   if (m === 'GET' && p === '/dev/outbox' && env.DEV_OUTBOX === '1' && ['localhost', '127.0.0.1'].includes(url.hostname))
     return json((await env.DB.prepare('SELECT * FROM dev_outbox ORDER BY at DESC LIMIT 20').all()).results);
   if (m !== 'POST') return json({ error: 'Not found.' }, 404);

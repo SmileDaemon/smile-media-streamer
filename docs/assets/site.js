@@ -8,6 +8,8 @@
 
   // Download links: the HTML already points at the release below, so they work without JavaScript.
   // This asks GitHub for the newest release and updates the links, version, sizes and checksums.
+  // If the site or downloads ever leave GitHub, change three things together: this URL, the CSP
+  // connect-src on every page, and the privacy policy's "This website" section (it says "our hosting provider").
   const REPO = 'SmileDaemon/smile-media-streamer';
   const links = document.querySelectorAll('[data-asset]');
   const versions = document.querySelectorAll('[data-version]');
@@ -29,8 +31,6 @@
       const sha = card && card.querySelector('.sha');
       if (sha && asset.digest) sha.textContent = asset.digest.replace(/^sha256:/, 'SHA-256 ');
     });
-    const notes = document.querySelector('[data-release-notes]');
-    if (notes) notes.href = rel.html_url;
     const date = document.querySelector('[data-release-date]');
     if (date && rel.published_at) date.textContent = new Date(rel.published_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
   };

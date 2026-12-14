@@ -39,7 +39,7 @@ The installer's uninstall step (which also runs during updates) is customized in
 
 ### The Housekeeping session
 
-Housekeeping runs in a session of its own, named **routine_Housekeeping** (sent to by its id, `local_5163e2a6-cad6-4dc6-b123-9eba4d40ae23`, because Antaera's housekeeping session has the same title), rather than in the session doing the work. `tools/housekeeping_hook.js` is a Stop hook, registered in `.claude/settings.json`, so it applies to sessions in this folder only. Each conversation is judged only by its own round: the turn from the user's last message to this stop. The hook reads that round from the conversation's transcript, so another session's edits never count against it. A round makes a request when it:
+Housekeeping runs in a session of its own, named **routine_Housekeeping** (sent to by its id, `local_5163e2a6-cad6-4dc6-b123-9eba4d40ae23`, because another project's housekeeping session has the same title), rather than in the session doing the work. `tools/housekeeping_hook.js` is a Stop hook, registered in `.claude/settings.json`, so it applies to sessions in this folder only. Each conversation is judged only by its own round: the turn from the user's last message to this stop. The hook reads that round from the conversation's transcript, so another session's edits never count against it. A round makes a request when it:
 
 - edited or wrote files in the project (Edit, Write, MultiEdit, NotebookEdit);
 - ran a build (`npm run dist`, `electron-builder`); or
@@ -212,7 +212,7 @@ The builds aren't signed, so Windows SmartScreen warns when the installer is fir
   With none, everything signs in the old way. The login server itself: cloud/login-server/README.md (setup, tests).
 - **Login server** (Cloudflare Worker + D1, `cloud/login-server/src/index.js`, tables in `src/schema.js`, made on
   first use): accounts (email, optional username, Google ID, HMAC(PEPPER) of the PC-stretched password), email codes
-  (Gmail API from one connected account, src/gmail.js + /gmail/connect; or Brevo with an own domain), Google OAuth with PKCE, lockouts and rate limits. Each PC registers once (`/pc/register`) and sends
+  (Gmail API from one connected account, src/gmail.js + /gmail/connect), Google OAuth with PKCE, lockouts and rate limits. Each PC registers once (`/pc/register`) and sends
   `Authorization: PC <id>.<secret>`; kept in `config.loginServer` {url, pc, secret}. No roles, kids or libraries there.
 - **Passwords never reach the login server**: `stretch()` runs scrypt (`scrypt:32768:8:1`, salt from `/login/salt`) and sends
   only the result. After a sign-in the profile keeps an ordinary local hash of the password (salt/hash/kdf), so

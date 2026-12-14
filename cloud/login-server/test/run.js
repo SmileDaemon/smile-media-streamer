@@ -196,6 +196,7 @@ const idToken = claims => ['e30', Buffer.from(JSON.stringify(claims)).toString('
   // ---- connecting the Gmail account the emails come from (GMAIL_USER in .dev.vars) ----
   const SENDER = 'sender.test@gmail.com', SCOPE = 'https://www.googleapis.com/auth/gmail.send';
   const pepper = (require('fs').readFileSync(require('path').join(__dirname, '..', '.dev.vars'), 'utf8').match(/^PEPPER=(.*)$/m) || [])[1].trim();
+  await call('/dev/gmail/forget', {}); // start from no connection (the local database keeps the last run's)
   const gc1 = await call('/gmail/connect');
   const gu1 = gc1.headers.get('location') ? new URL(gc1.headers.get('location')) : null;
   const gq = k => gu1?.searchParams.get(k);
