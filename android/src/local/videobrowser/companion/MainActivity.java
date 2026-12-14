@@ -743,8 +743,13 @@ public class MainActivity extends Activity {
         }
         try {
             String name = downloadName(url, disposition, mime);
+            // app packages (📦 Repositories' files are mostly .apk) are only saved: kept as plain files, so tapping the
+            // finished download never hands them to the installer
+            String ending = name.substring(name.lastIndexOf('.') + 1).toLowerCase();
+            boolean appPackage = ending.matches("apk|apks|xapk|apkm") || (mime != null && mime.contains("package-archive"));
+            if (appPackage) mime = "application/octet-stream";
             // the PC sends books as plain "octet-stream": say what they are, so tapping the finished download opens a reader
-            if (mime == null || mime.contains("octet-stream")) {
+            else if (mime == null || mime.contains("octet-stream")) {
                 String known = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(name.lastIndexOf('.') + 1).toLowerCase());
                 if (known != null) mime = known;
             }

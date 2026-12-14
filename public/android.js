@@ -119,6 +119,9 @@ function afterSignIn(fn) {
     if (typeof UM !== 'undefined' && UM.open) { closeUserMenu(); UM.trigger?.focus(); return true; } // the account menu (usermenu.js)
     const dlg = [...document.querySelectorAll('dialog[open]')].pop();
     if (dlg) { // like Esc: the dialog may refuse (e.g. a date of birth that must be given), so ask it first
+      // Settings on a phone (settings-pages.js): from a page back to the list of pages first; side by side (wide) it closes
+      const spBack = dlg.id === 'settings' && !dlg.classList.contains('sp-listing') ? dlg.querySelector('.sp-back') : null;
+      if (spBack?.offsetParent) { spBack.click(); return true; }
       const ev = new Event('cancel', { cancelable: true });
       dlg.dispatchEvent(ev);
       if (!ev.defaultPrevented) dlg.close();
@@ -129,6 +132,7 @@ function afterSignIn(fn) {
       if (RD.box.classList.contains('rd-more-on')) RD.box.classList.remove('rd-more-on'); else closeBook();
       return true;
     }
+    if (typeof RPR !== 'undefined' && RPR) { rpCloseReader(); return true; } // 📦 the chapter reader (repos.js); then the view, below
     if ($('#sidebar').classList.contains('open')) { closeSidebar(); return true; }
     if (!$('#player').classList.contains('hidden')) {
       if (isDetails()) closePlayer(); else openDetails(state.current, true);
@@ -195,7 +199,8 @@ function afterSignIn(fn) {
       : 'Downloads (⬇ Download) go to your phone\'s Downloads folder. 📱 Save on this device keeps a copy inside the app for watching offline (needs the Tailscale HTTPS address).' }));
   const head = settings.querySelector('.settings-body') || settings;
   const ref = [...settings.querySelectorAll('h3')].find(h => /Other devices/.test(h.textContent));
-  ref ? ref.before(box) : head.append(box);
+  const at = ref?.closest('.admin-only') || ref; // "Other devices" is in the admins' block; this part is for everyone on this phone
+  at ? at.before(box) : head.append(box);
 
   // ---- new-episode alerts while the app is closed (AlertJobService checks the PC about hourly) ----
   if (bridge.setAlerts) {

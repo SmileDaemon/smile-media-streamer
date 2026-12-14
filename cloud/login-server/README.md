@@ -119,7 +119,7 @@ Open your address in a browser. It should show something like
 
 ### 7. Connect the app
 
-- **On a PC that already runs the app:** sign in as an admin on that PC, open **Settings → Signing in → Login server
+- **On a PC that already runs the app:** sign in as an admin on that PC, open **Settings → Account → Signing in → Login server
   (admins)**, paste the address and choose **Save login server**. From then on, the sign-in screen offers email,
   username and Google sign-in, and each existing profile is asked once to link an email address or Google account.
 - **For new installs (builds):** create `lib\login-server.local.json` in the project folder with

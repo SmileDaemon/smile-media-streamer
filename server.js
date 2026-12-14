@@ -857,6 +857,8 @@ async function handle(req, res) {
   if (await books.handle(req, res, { url, p, method, session })) return; // lib/books.js
   if (await encoderExtras.handle(req, res, { url, p, method, session })) return; // lib/encoder-extras.js
   if (await importer.handle(req, res, { url, p, method, session })) return;      // lib/importer.js: import, inbox, hidden library
+  if (await reader.handle(req, res, { url, p, method, session })) return;        // lib/suwayomi.js: the reader (/api/repos/reader/…)
+  if (await repos.handle(req, res, { url, p, method, session })) return;         // lib/repos.js: repositories (/api/repos/…)
   // ---- remote control between a user's own devices (see lib/remote.js) ----
   if (p === '/api/remote/devices' && method === 'GET') return send(res, 200, { devices: remote.devices(session.user) });
   if (p === '/api/remote/state' && method === 'POST') {
@@ -2219,6 +2221,10 @@ const discovery = require('./lib/discovery').createDiscovery(extrasCtx);
 const encoderExtras = require('./lib/encoder-extras').createEncoderExtras(extrasCtx);
 // import videos, the watched inbox and the hidden, self-organizing library folder (lib/importer.js)
 const importer = require('./lib/importer').createImporter(extrasCtx);
+// Repositories people publish online (Mihon/Tachiyomi, Aniyomi, F-Droid, GitHub releases; lib/repos.js), and the reader
+// that reads what Mihon extensions offer through a local Suwayomi-Server an admin sets up (lib/suwayomi.js)
+const repos = require('./lib/repos').createRepos(extrasCtx);
+const reader = require('./lib/suwayomi').createReader({ ...extrasCtx, repos });
 // Screen time for kids, shared playlists, guest passes (lib/family.js)
 // Sign-in with an email or username and a password, or Google, through the login server (lib/cloudlogin.js)
 const cloudLogin = require('./lib/cloudlogin').createCloudLogin({ users, config, save, send, readJson, isThisPC, deviceIp, viaTailscale, clientIp,
@@ -2278,6 +2284,7 @@ function flush() {
   for (const token of [...transcodes.keys()]) stopTranscode(token);
   castLib.stopAll();
   dlnaServer.stop().catch(() => {});
+  reader.stop().catch(() => {}); // the reader's Suwayomi process
   for (const [name, t] of pending) { clearTimeout(t); pending.delete(name); writeNow(name); }
 }
 

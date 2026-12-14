@@ -1,0 +1,57 @@
+/* 📦 Repositories (repos.js): repository lists, saved files, 📖 Read and its chapter reader. Uses the theme variables from style.css and Books' classes (books.css). */
+.rp-view { display: grid; gap: 12px; }
+.rp-head { flex-wrap: wrap; gap: 6px; }
+.rp-body { display: grid; gap: 10px; min-width: 0; }
+.rp-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rp-tools input[type=search] { flex: 1 1 220px; min-width: 0; }
+.rp-tools select { max-width: 260px; }
+.rp-search { display: flex; gap: 6px; flex: 1 1 260px; min-width: 0; }
+.rp-search input { flex: 1; min-width: 0; }
+.rp-list { display: grid; gap: 8px; }
+.rp-entry { display: flex; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); min-width: 0; }
+.rp-icon { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 10px; overflow: hidden; background: var(--panel2); }
+.rp-icon img { width: 100%; height: 100%; object-fit: cover; }
+.blur-adult .rp-entry.adult .rp-icon img, .blur-adult .rp-cont.adult img, .blur-adult .rp-adult-img { filter: blur(14px); }
+.rp-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.rp-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; overflow-wrap: anywhere; }
+.rp-tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--panel2); color: var(--muted, inherit); }
+.rp-tag.adult { background: #8b1d2c; color: #fff; }
+.rp-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.rp-sha { font-family: ui-monospace, Consolas, monospace; font-size: 11px; overflow-wrap: anywhere; }
+.rp-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.rp-empty { max-width: 640px; display: grid; gap: 8px; justify-items: start; }
+.rp-warn { border-left: 3px solid #d08a1e; padding: 4px 8px; background: var(--panel2); border-radius: 4px; }
+.rp-set { align-items: center; gap: 6px; }
+.rp-set > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rp-more { grid-column: 1 / -1; justify-self: center; }
+.rp-grid > p { grid-column: 1 / -1; }
+.rp-recent h4 { margin: 0 0 6px; }
+.rp-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+.rp-cont { flex: 0 0 120px; display: grid; gap: 2px; text-align: left; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; font: inherit; }
+.rp-cont img { width: 120px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; background: var(--panel2); }
+.rp-cont-t { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-cont .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-desc-long { white-space: pre-line; max-height: 14em; overflow: auto; }
+.rp-chapters { display: grid; gap: 2px; max-height: 50vh; overflow: auto; }
+.rp-ch { display: flex; justify-content: space-between; gap: 10px; text-align: left; padding: 7px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.rp-ch:hover, .rp-ch:focus-visible { background: var(--panel2); }
+.rp-ch.read > span:first-child { opacity: .6; }
+.rp-ch.read > span:first-child::before { content: '✓ '; }
+.rp-pages { flex-direction: column; align-items: center; gap: 0; background: #000; }
+.rp-page { display: block; flex: none; width: 100%; max-width: 900px; min-height: 70vh; height: auto; background: #111; color: #aaa; }
+.rp-page.ok { min-height: 0; background: none; } /* until a page loads it holds space, so lazy loading only fetches the pages near the screen */
+.rp-next { flex: none; margin: 18px auto 30px; }
+@media (max-width: 700px) {
+  .rp-entry { padding: 8px; gap: 8px; }
+  .rp-icon { flex-basis: 40px; width: 40px; height: 40px; }
+  .rp-tools select { max-width: 100%; flex: 1 1 100%; }
+}
+/* phones and tablets (mobile.js): pinch zoom on the chapter's page strip, finger-sized buttons and chapter rows */
+.rp-pages.rp-zoomed { align-items: flex-start; }
+.rp-pages.rp-zoomed .rp-page { width: calc(var(--rpw, 100%) * var(--rpz, 1)); max-width: none; }
+.rd-touch .rp-pages { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+@media (pointer: coarse) {
+  .rp-head .btn, .rp-tools .btn, .rp-btns .btn, .rp-empty .btn, .rp-more, .rp-next { min-height: 44px; }
+  .rp-tools input, .rp-tools select, .rp-search input { min-height: 44px; }
+  .rp-ch { min-height: 44px; align-items: center; }
+}

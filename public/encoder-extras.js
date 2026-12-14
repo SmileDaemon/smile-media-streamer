@@ -285,8 +285,12 @@ const xSet = el('div'), xAdapt = el('div');
 (function injectSettings() {
   const anchor = $('#librarySections') || $('#maintSections');
   const parent = anchor?.parentNode || document.querySelector('#settings');
+  // "Streaming on mobile data" is for everyone, so it goes just before the admin-only block (like #notifySections in
+  // library.js); settings-pages.js shows it under Other devices. The admin tools stay in #encoderSections.
+  const adapt = el('section', { id: 'adaptSection', class: 'm-section' }, el('h3', { text: 'Streaming on mobile data' }), xAdapt);
+  const adminBlock = anchor?.closest('.admin-only');
+  if (adminBlock) adminBlock.parentNode.insertBefore(adapt, adminBlock); else parent.insertBefore(adapt, anchor || null);
   parent.insertBefore(el('div', { id: 'encoderSections' },
-    el('section', { class: 'm-section' }, el('h3', { text: 'Streaming on mobile data' }), xAdapt),
     el('section', { class: 'm-section admin-only' }, el('h3', { text: 'Intros, subtitle search and captures' }), xSet)), anchor || null);
 })();
 const _xOpenSettings = openSettings;

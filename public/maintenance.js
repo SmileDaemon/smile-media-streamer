@@ -220,7 +220,7 @@ connectEvents = function () {
   events.addEventListener('health', e => {
     const d = JSON.parse(e.data);
     const p = $('#mHealthProg'); if (p && d.progress != null) p.textContent = `Checking… ${Math.round(d.progress * 100)}% of ${d.total} files`;
-    if (d.done) { toast(`Library check done: ${d.problems ? `${d.problems} problem${d.problems > 1 ? 's' : ''} found` : 'no problems'}`); if ($('#settings').open) renderHealth(); }
+    if (d.done && isAdminUser()) { toast(`Library check done: ${d.problems ? `${d.problems} problem${d.problems > 1 ? 's' : ''} found` : 'no problems'}`); if ($('#settings').open) renderHealth(); } // the check and /api/maint/health are admin-only
   });
   events.addEventListener('nightqueue', async () => { try { M.nightQ = await api('/api/maint/night'); } catch { return; } if ($('#settings').open && isAdminUser()) renderNight(); }); // the event carries no titles: ask for the jobs this account may see
   events.addEventListener('repair', e => { // one-click repair from the health list

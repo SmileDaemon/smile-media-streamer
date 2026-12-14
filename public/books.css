@@ -41,7 +41,7 @@
 }
 
 /* phones and tablets (mobile.js): the reader's bar is one row; its other buttons are in a panel under ⋯ */
-.rd-touch .rd-bar { position: relative; flex-wrap: nowrap; z-index: 1; }
+.rd-touch .rd-bar { position: relative; flex-wrap: nowrap; z-index: 1; padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); } /* a phone on its side: clear of the notch */
 .rd-touch .rd-title { order: 0; flex: 1 1 0; }
 .rd-touch .rd-bar .btn, .rd-touch .rd-bar .icon-btn { min-height: 44px; min-width: 44px; }
 .rd-touch .rd-sheet { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-wrap: wrap; gap: 6px; padding: 8px 10px; background: var(--panel); border-bottom: 1px solid var(--line); box-shadow: 0 8px 20px rgba(0,0,0,.4); }

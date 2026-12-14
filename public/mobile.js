@@ -108,8 +108,9 @@
     // the setting, in Settings
     const box = el('div', { id: 'autoOfflineBox' });
     const ref = [...$('#settings').querySelectorAll('h3')].find(h => /Other devices/.test(h.textContent));
-    const anchor = $('#androidBox') || ref;
-    if ($('#androidBox')) anchor.after(box); else if (ref) ref.before(box); else $('#settings').append(box);
+    const at = ref?.closest('.admin-only') || ref; // "Other devices" is in the admins' block; this setting is for everyone on this phone
+    if ($('#androidBox')) $('#androidBox').after(box);
+    else { const h = el('h3', { id: 'thisPhoneHead', text: 'This phone' }); if (at) at.before(h, box); else $('#settings').append(h, box); } // a phone's browser: a page of its own
     const render = () => {
       const c = cfg(), set = patch => { store.set('autoOffline', { ...cfg(), ...patch }); render(); if (patch.on && state.current) fill(state.current); };
       const sel = (val, opts, onchange, label) => el('label', { class: 'field inline' }, label, el('select', { onchange: e => onchange(e.target.value) }, ...opts.map(([v, t]) => el('option', { value: v, text: t, selected: String(val) === String(v) }))));
@@ -292,6 +293,52 @@
     const awake = on => { clearTimeout(sleepT); try { app?.keepScreenOn(on); } catch {} if (on) sleepT = setTimeout(() => awake(false), 5 * 60e3); };
     const save0 = rdSave;
     rdSave = function (now) { if (app && reader() && !now) awake(true); return save0.apply(this, arguments); };
+  }
+
+  // ---- 📦 the chapter reader (repos.js) on phones and tablets: finger-sized bar, a tap on the pages hides or shows it,
+  // pinch zoom on the page strip (a tap goes back to full width), the screen stays on while reading. Android back and
+  // the iPhone's edge swipe: android.js. (Repositories aren't offered on TV.) ----
+  if (typeof rpOpenChapter === 'function') {
+    const touchy = () => coarse || matchMedia('(max-width: 700px)').matches;
+    let sleepT;
+    const awake = on => { clearTimeout(sleepT); try { app?.keepScreenOn(on); } catch {} if (on) sleepT = setTimeout(() => awake(false), 5 * 60e3); };
+    function dressChapter(box) {
+      const pages = box.querySelector('.rp-pages'); if (!pages) return;
+      box.classList.add('rd-touch');
+      let zoom = 1, pinch = null, still;
+      const setZoom = (z, mx, my) => { // keeps the point between the fingers where it is
+        const r = pages.getBoundingClientRect(), px = pages.scrollLeft + mx - r.left, py = pages.scrollTop + my - r.top, k = z / zoom;
+        zoom = z;
+        pages.classList.toggle('rp-zoomed', z > 1);
+        pages.style.setProperty('--rpz', z);
+        pages.scrollLeft = px * k - (mx - r.left); pages.scrollTop = py * k - (my - r.top);
+      };
+      const unzoom = () => { if (zoom === 1) return; const r = pages.getBoundingClientRect(); setZoom(1, r.left + r.width / 2, r.top + r.height / 2); };
+      pages.addEventListener('click', e => {
+        if (e.target.closest('button, a')) return; // "Next: …"
+        if (zoom > 1) return unzoom();
+        box.classList.toggle('rd-nobar');
+      });
+      const span = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      pages.addEventListener('touchstart', e => {
+        if (e.touches.length !== 2) return;
+        if (zoom === 1) pages.style.setProperty('--rpw', Math.min(pages.clientWidth, 900) + 'px'); // a page's width at 1×
+        pinch = { d: span(e), z: zoom };
+      }, { passive: true });
+      pages.addEventListener('touchmove', e => {
+        if (!pinch || e.touches.length !== 2) return;
+        e.preventDefault();
+        const z = Math.max(1, Math.min(4, pinch.z * span(e) / pinch.d));
+        setZoom(z < 1.03 ? 1 : z, (e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2);
+      }, { passive: false });
+      pages.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; }, { passive: true });
+      pages.addEventListener('scroll', () => { if (!app) return; clearTimeout(still); still = setTimeout(() => awake(true), 300); }, { passive: true });
+      if (app) awake(true);
+    }
+    new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.classList?.contains('rd') && n.querySelector('.rp-pages') && touchy()) dressChapter(n); })
+      .observe(document.body, { childList: true });
+    const close0 = rpCloseReader;
+    rpCloseReader = function () { const was = typeof RPR !== 'undefined' && RPR; const out = close0.apply(this, arguments); if (was) awake(false); return out; };
   }
 
   // ---- account menu (usermenu.js): "⌨ Keyboard shortcuts" means nothing on a touch phone (it stays on Android TV) ----

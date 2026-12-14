@@ -836,3 +836,40 @@ body.is-kid a[href^="/download/"] { display: none !important; }
   #cloudBox b { overflow-wrap: anywhere; }
   .link-tabs .btn { flex: 1; }
 }
+
+/* ===== Settings as pages (settings-pages.js) ===== */
+#settings.sp-on { width: min(920px, calc(100vw - 32px)); }
+#settings.sp-on[open] { display: flex; flex-direction: column; height: min(760px, calc(100vh - 32px)); overflow: hidden; padding-bottom: 0; }
+#settings.sp-on .settings-head { flex: none; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.sp-wrap { flex: 1; min-height: 0; display: flex; }
+.sp-nav { flex: none; width: 210px; overflow-y: auto; padding: 12px 12px 20px 0; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.sp-link { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); cursor: pointer; font: inherit; font-size: 14px; }
+.sp-link:hover { background: var(--panel2); }
+.sp-link.on { background: var(--panel2); color: var(--accent2); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.sp-icon { width: 20px; text-align: center; flex: none; }
+.sp-group { padding: 14px 10px 4px; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.sp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sp-top { flex: none; display: flex; align-items: center; gap: 10px; padding: 14px 0 0 22px; }
+.sp-title { margin: 0; font-size: 19px; }
+.sp-back { display: none; }
+.sp-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 4px 24px 22px; }
+#settings .sp-body:not(.sp-measure) .sp-hide, #settings .sp-body:not(.sp-measure) h3.sp-dup { display: none !important; } /* shown while measuring, or a page whose only heading is its title drops out when a section refills */
+.sp-body > :first-child, .sp-body h3:first-child { margin-top: 12px; }
+/* phones: the list is its own page */
+@media (max-width: 700px) {
+  #settings.sp-on[open] { height: calc(100dvh - 16px); }
+  .sp-nav { width: 100%; border-right: 0; padding-right: 0; }
+  .sp-link { padding: 12px 10px; min-height: 44px; font-size: 15px; }
+  #settings.sp-listing .sp-main, #settings:not(.sp-listing) .sp-nav { display: none; }
+  .sp-back { display: inline-flex; }
+  .sp-top { padding-left: 0; }
+  .sp-body { padding-left: 2px; }
+}
+body.android-app #settings.sp-on[open] { height: 100dvh; }
+/* touch screens: Settings pages (settings-pages.js) - finger-sized list rows also side by side (phone in landscape), "← Settings" and ✕ */
+@media (pointer: coarse) {
+  .sp-link { min-height: 44px; }
+  .sp-back, #closeSettings { min-height: 44px; min-width: 44px; }
+}
+/* the phone's own settings (This phone app / This phone: change PC, alerts, offline saves) are for grown-ups; kids get no offline saves */
+body.is-kid #androidBox, body.is-kid #autoOfflineBox, body.is-kid #thisPhoneHead { display: none !important; }

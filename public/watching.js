@@ -688,7 +688,7 @@ function renderSubStyle() {
     el('div', { class: 'w-sub-preview', style: '' }, el('span', { text: 'This is how subtitles will look.' })),
     el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: store.get('autoSubs', false), onchange: e => store.set('autoSubs', e.target.checked) }),
       ' Download subtitles in my language by themselves when a video has none'),
-    el('p', { class: 'muted small', text: `Languages: ${store.get('subLangs', '') || prefs.subLang || 'en'} (change them in “Find subtitles online”). Needs an OpenSubtitles key (Settings → Subtitles). These choices are kept on this device.` }),
+    el('p', { class: 'muted small', text: `Languages: ${store.get('subLangs', '') || prefs.subLang || 'en'} (change them in “Find subtitles online”). Needs an OpenSubtitles key (an admin adds it in Settings → Movie & show info). These choices are kept on this device.` }),
     el('button', { class: 'btn ghost small', type: 'button', text: 'Reset style', onclick: () => { store.set('subStyle', {}); applySubStyle(); renderSubStyle(); } }));
   const pv = subStyleBox.querySelector('.w-sub-preview span'), font = getComputedStyle(document.documentElement);
   void font;

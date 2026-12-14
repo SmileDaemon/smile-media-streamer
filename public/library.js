@@ -160,8 +160,12 @@ const lAlerts = el('div'), lTags = el('div');
 (function injectSettings() {
   const block = $('#maintSections') || null;
   const parent = block?.parentNode || document.querySelector('#settings');
+  // New-episode alerts are for everyone, so they go just before the admin-only block that holds #maintSections
+  // (Users … Updates); Settings → Notifications (settings-pages.js) shows them with Announcements (announce.js)
+  const adminBlock = block?.closest('.admin-only');
+  const everyone = el('div', { id: 'notifySections' }, el('section', { class: 'm-section' }, el('h3', { text: 'New-episode alerts' }), lAlerts));
+  if (adminBlock) adminBlock.parentNode.insertBefore(everyone, adminBlock); else parent.insertBefore(everyone, block);
   parent.insertBefore(el('div', { id: 'librarySections' },
-    el('section', { class: 'm-section' }, el('h3', { text: 'New-episode alerts' }), lAlerts),
     el('section', { class: 'm-section admin-only' }, el('h3', { text: 'Automatic tags' }), lTags)), block);
 })();
 const _lOpenSettings = openSettings;

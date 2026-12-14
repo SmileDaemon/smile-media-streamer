@@ -77,7 +77,7 @@ function announcementsView() {
 // ---- Settings → Announcements (per account) ----
 const annBox = el('section', { id: 'annSettings', class: 'm-section' }, el('h3', { text: 'Announcements' }));
 (function injectAnnSettings() {
-  const block = $('#librarySections') || $('#maintSections');
+  const block = $('#notifySections') || $('#librarySections') || $('#maintSections'); // for everyone: next to New-episode alerts (library.js)
   (block?.parentNode || document.querySelector('#settings')).insertBefore(annBox, block || null);
 })();
 function renderAnnSettings() {
