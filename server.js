@@ -873,23 +873,6 @@ async function handle(req, res) {
   if (await discovery.handle(req, res, { url, p, method, session })) return;     // lib/discovery.js
   if (await announcements.handle(req, res, { url, p, method, session })) return; // lib/announce.js
   if (p === '/api/builtin-keys' && method === 'GET') return isAdmin(session.user) ? send(res, 200, require('./lib/builtin-keys').status(config)) : send(res, 403, { error: 'Only an admin can see that.' }); // names only
-  // always-on server mode (electron/servermode.js, set up by the desktop app): admins, and only from this PC's own window
-  if (p === '/api/server-mode' && (method === 'GET' || method === 'POST')) {
-    if (!serverModeHook) return send(res, 200, { available: false });
-    // the background copy (nobody signed in to Windows): admins on any device see that it runs, and can stop it
-    if (serverModeHook.background) {
-      if (!isAdmin(session.user)) return send(res, 200, { available: false });
-      if (method === 'GET') return send(res, 200, await serverModeHook.status());
-      const b = await readJson(req).catch(() => ({}));
-      if (b?.on !== false) return send(res, 400, { error: 'Turning it on is done in the app on that PC.' });
-      return send(res, 200, await serverModeHook.stop());
-    }
-    if (!isAdmin(session.user) || !isThisPC(req)) return send(res, 403, { error: 'Only an admin, on this PC, can change that.' });
-    if (method === 'GET') return send(res, 200, await serverModeHook.status());
-    const b = await readJson(req).catch(() => ({}));
-    if (typeof b?.on !== 'boolean') return send(res, 400, { error: 'on must be true or false' });
-    return send(res, 200, await serverModeHook.set(b.on));
-  }
   // info lookups left today, this PC's and the linked PCs' (lib/peerlookups.js spreads them): numbers and PC names, never keys
   if (p === '/api/lookups/budget' && method === 'GET') { if (!isAdmin(session.user)) return send(res, 403, { error: 'Only an admin can see that.' }); const kl = require('./lib/builtin-keys'); return send(res, 200, { keys: kl.status(config), budget: kl.budget() }); }
   if (await books.handle(req, res, { url, p, method, session })) return; // lib/books.js
@@ -2351,6 +2334,5 @@ function flush() {
 
 // For the desktop app's embedded VLC player: file path by id, and the VLC install.
 const videoPath = id => getVideo(id)?.path || null;
-let serverModeHook = null; const setServerModeHook = h => { serverModeHook = h; };
-module.exports = { setServerModeHook, start, flush, registerExternal, videoPath, getVlc, lockAllSessions, checkUpdate, version: PKG_VERSION };
+module.exports = { start, flush, registerExternal, videoPath, getVlc, lockAllSessions, checkUpdate, version: PKG_VERSION };
 if (require.main === module) start();

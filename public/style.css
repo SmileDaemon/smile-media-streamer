@@ -887,7 +887,7 @@ body.is-kid #androidBox, body.is-kid #autoOfflineBox, body.is-kid #thisPhoneHead
 /* touch screens: 🎵 music's top row (Albums… tabs, sort, Shuffle all), an album's "← Music" and "Hidden from kids profiles",
    Now playing's Clear (music.css has the other finger sizes), and Settings → Other devices' "Stop serving in the background" */
 @media (pointer: coarse) {
-  .mu-head .btn, .mu-head select, .mu-page > .btn.small, .mu-qhead .btn, #serverModeBox .btn { min-height: 44px; }
+  .mu-head .btn, .mu-head select, .mu-page > .btn.small, .mu-qhead .btn { min-height: 44px; }
   .mu-herotext .check { min-height: 44px; }
 }
 /* touch screens: Settings → Your account → iPhone web app (webapp.js) and the pairing screen a phone gets from the web app */

@@ -10,6 +10,21 @@ const fs = require('fs');
 // the folder it started in (startDir).
 const startDir = process.cwd();
 process.env.NoDefaultCurrentDirectoryInExePath = '1';
+
+// Always on was removed (the app no longer registers anything with Windows). A PC that ran a private test build with
+// it may still have the Windows task "Smile Media Streamer server", which starts the app with --server-only at Windows
+// start and sign-out. Such a start serves nothing: it removes the task (that also deletes the password Task Scheduler
+// kept) and quits. A normal start removes it too while window.json still has the old Always on keys (see whenReady).
+// SVV_TEST_OLD_TASK: tests only, a made-up task name instead of the real one.
+const OLD_TASK = process.env.SVV_TEST_OLD_TASK || 'Smile Media Streamer server';
+const schtasksExe = () => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'schtasks.exe');
+// true when the task is gone (removed now, or not there); false when Windows refused (then the next start tries again)
+function removeOldTaskSync() {
+  if (process.platform !== 'win32') return true;
+  const r = require('child_process').spawnSync(schtasksExe(), ['/Delete', '/TN', OLD_TASK, '/F'], { encoding: 'utf8', windowsHide: true, timeout: 15000 });
+  return r.status === 0 || /cannot find|does not exist/i.test(String(r.stderr || ''));
+}
+if (process.argv.includes('--server-only')) { removeOldTaskSync(); process.exit(0); }
 try { process.chdir(path.dirname(process.execPath)); } catch {}
 // command-line arguments with relative paths made full, against the folder this copy was started in
 const fullArgs = (argv, base = startDir) => argv.map(a => (typeof a === 'string' && a && !a.startsWith('-') ? path.resolve(base, a) : a));
@@ -32,15 +47,10 @@ if (!process.env.VB_DATA) {
 // encryption key, a few KB — lives in %APPDATA%\Smile Video Viewer so accounts survive deleting or reinstalling
 // the app. Only for the built app; running from source keeps it in ./data. See server.js "JSON storage".
 if (!process.env.VB_ACCOUNTS && app.isPackaged && process.env.APPDATA) process.env.VB_ACCOUNTS = path.join(process.env.APPDATA, 'Smile Video Viewer');
-// `--server-only`: always-on server mode (electron/servermode.js). No window, no tray; started by a Windows scheduled
-// task when Windows starts or someone signs out. It steps aside when the desktop app opens (see the hand-over below).
-const SERVER_ONLY = process.argv.includes('--server-only');
-if (SERVER_ONLY) app.disableHardwareAcceleration(); // no screen to draw on while nobody is signed in
 // Electron's own profile (caches, page storage, crash reports, logs) goes in the data folder too, never in %APPDATA%.
-// Set before anything else asks for these paths (the single-instance lock below uses userData). The server-only copy
-// uses its own profile folder, so it never holds the desktop copy's profile or Electron lock.
+// Set before anything else asks for these paths (the single-instance lock below uses userData).
 {
-  const profile = path.join(process.env.VB_DATA, SERVER_ONLY ? 'electron-server' : 'electron');
+  const profile = path.join(process.env.VB_DATA, 'electron');
   app.setPath('userData', profile);
   app.setPath('sessionData', profile);
   app.setPath('crashDumps', path.join(profile, 'Crashpad'));
@@ -49,48 +59,19 @@ if (SERVER_ONLY) app.disableHardwareAcceleration(); // no screen to draw on whil
 
 // Only one copy may run. Electron's lock catches a second start of this same copy (it brings the window back);
 // instance.js catches every other copy of the app for this Windows account (see there).
-// The server-only copy and the desktop copy share that check: whichever runs, the other waits (one copy per data folder).
-if (!SERVER_ONLY && !app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
-const instance = require('./instance');
-const hello = { argv: fullArgs(process.argv.slice(app.isPackaged ? 1 : 2)), exe: process.execPath, version: app.getVersion(), serverOnly: SERVER_ONLY };
-let yielding = false;
-function onHello(msg) { // another copy just started and is handing over to this one
-  const me = { exe: process.execPath, version: app.getVersion(), serverOnly: SERVER_ONLY };
-  if (msg.serverOnly) return me; // the server-only copy checking whether this one still runs: nothing to show
-  if (SERVER_ONLY) { // the desktop app is opening: save, stop serving and quit, so it can take over this data folder
-    if (!yielding) { yielding = true; console.log('[server-only] the desktop app is opening: handing over'); setTimeout(() => { app.quit(); setTimeout(() => app.exit(0), 15000); }, 100); }
-    return { ...me, yielding: true };
-  }
-  app.whenReady().then(() => {
-    showWindow();
-    const files = videoArgs(Array.isArray(msg.argv) ? msg.argv : []); if (files.length) openFiles(files);
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+const instanceGate = require('./instance').acquire(
+  { argv: fullArgs(process.argv.slice(app.isPackaged ? 1 : 2)), exe: process.execPath, version: app.getVersion() },
+  msg => { // another copy just started and is handing over to this one
+    app.whenReady().then(() => {
+      showWindow();
+      const files = videoArgs(Array.isArray(msg.argv) ? msg.argv : []); if (files.length) openFiles(files);
+    });
+    return { exe: process.execPath, version: app.getVersion() };
   });
-  return me;
-}
-const instanceGate = instance.acquire(hello, onHello);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const server = require('../server');
 const vlcLib = require('../lib/vlc');
-// Settings → Other devices → "Keep serving when nobody is signed in to Windows" (admins, this PC only; server.js checks both)
-const serverModeLib = require('./servermode');
-const taskCmd = { exe: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath, appPath: app.getAppPath(), packaged: app.isPackaged }; // portable: the .exe itself, not its temp copy
-// Always on is set up and not stopped from another device (the last known answer, kept in window.json)
-const alwaysOn = () => !!loadState().serverMode && !loadState().serverModePaused;
-if (!SERVER_ONLY && server.setServerModeHook) server.setServerModeHook(serverModeLib.createServerMode({
-  ...taskCmd, dataDir: process.env.VB_DATA,
-  remember: on => { saveState({ serverMode: !!on }); if (tray) { trayMenu(); trayTip(); } }, remembered: () => loadState().serverMode,
-  paused: () => !!loadState().serverModePaused, setPaused: v => saveState({ serverModePaused: !!v }),
-}));
-// The background copy: admins on any device see that it runs (Settings → Other devices) and can stop it. Stopping
-// it there is the off switch while nobody can reach the PC: it quits, and the task's next starts quit at once,
-// until Always on is ticked again in the app on this PC (no Windows prompt needed then), or unticked to remove it.
-if (SERVER_ONLY && server.setServerModeHook) server.setServerModeHook({
-  background: true,
-  status: async () => ({ available: true, background: true, on: true, since: startedAt }),
-  stop: async () => { saveState({ serverModePaused: true }); console.log('[server-only] stopped by an admin'); setTimeout(() => { quitting = true; app.quit(); setTimeout(() => app.exit(0), 15000); }, 500); return { ok: true, on: false, background: true }; },
-});
-let startedAt = null, sessionEnding = false;
 const VIDEO_EXT = /\.(mp4|m4v|webm|mkv|mov|ogv|avi|wmv|flv|mpg|mpeg|ts|3gp)$/i;
 const PREFERRED_PORT = 47821; // fixed when possible so window settings (sort, view, blur) persist between launches
 let win, mini, tray, origin, rendererReady = false, quitting = false;
@@ -142,7 +123,7 @@ async function createWindow() {
     if (mini && !mini.isDestroyed()) mini.close();
     if (!quitting && keepInTray()) { e.preventDefault(); hideToTray(); }
   });
-  win.on('session-end', () => { quitting = true; sessionEnding = true; }); // Windows is signing out or shutting down: really close
+  win.on('session-end', () => { quitting = true; }); // Windows is signing out or shutting down: really close
   win.webContents.on('did-start-loading', () => { rendererReady = false; closeVlc(); });
   for (const ev of ['move', 'resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'restore']) win.on(ev, placeVlcHost);
   lockDown(win);
@@ -178,9 +159,6 @@ function hideToTray() {
   }
 }
 function quitApp() { quitting = true; app.quit(); }
-// Always on, "Quit completely": quit without the background copy taking over, and keep the task's starts (sign-out,
-// restart) from serving until the app is opened again on this PC (which clears serverModeHeld). Always on stays set up.
-function quitCompletely() { saveState({ serverModeHeld: true }); quitApp(); }
 function trayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Smile Media Streamer', click: showWindow },
@@ -188,15 +166,13 @@ function trayMenu() {
     { label: 'Keep running in the tray when closed', type: 'checkbox', checked: keepInTray(),
       click: item => { saveState({ tray: item.checked }); trayMenu(); } },
     { type: 'separator' },
-    { label: alwaysOn() ? 'Quit (keeps serving in the background: Always on)' : 'Quit Smile Media Streamer', click: quitApp },
-    ...(alwaysOn() ? [{ label: 'Quit completely (no background serving until you open the app again)', click: quitCompletely }] : []),
+    { label: 'Quit Smile Media Streamer', click: quitApp },
   ]));
 }
-const trayTip = () => tray?.setToolTip(alwaysOn() ? 'Smile Media Streamer (Always on: keeps serving in the background after you quit)' : 'Smile Media Streamer');
 function createTray() {
   const img = nativeImage.createFromPath(path.join(__dirname, 'icon.png')).resize({ width: 32, height: 32, quality: 'best' });
   tray = new Tray(img);
-  trayTip();
+  tray.setToolTip('Smile Media Streamer');
   tray.on('click', showWindow);
   tray.on('double-click', showWindow);
   tray.on('balloon-click', showWindow);
@@ -425,37 +401,16 @@ ipcMain.handle('install-update', async (e, info) => {
   if (portableDir) { shell.showItemInFolder(dest); return { message: `The new version was saved next to this one:\n${dest}\n\nClose this app and start the new file. Your data folder is shared.` }; }
   const err = await shell.openPath(dest); // starts the installer
   if (err) return { message: `Could not start the installer: ${err}` };
-  updating = true; // the installer replaces the app's files: no background copy now (the task's next trigger starts the new one)
   setTimeout(quitApp, 500);
   return { message: '' };
 });
 
 app.on('second-instance', (e, argv, workingDirectory) => {
-  if (SERVER_ONLY) return;
   showWindow(); // starting the app again while it's in the tray brings the window back
   const files = videoArgs(fullArgs(argv.slice(1), workingDirectory || startDir)); if (files.length) openFiles(files);
 });
 app.whenReady().then(async () => {
-  let gate = await instanceGate;
-  if (!gate.first && SERVER_ONLY) {
-    if (gate.other?.serverOnly) { quitting = true; app.quit(); return; } // a server-only copy already runs
-    // the desktop app runs: wait until it has closed (e.g. its user signs out), then serve
-    console.log('[server-only] the desktop app is running: waiting for it to close');
-    // every 2 s for the first minute (the desktop app may be quitting and have started this copy), then every 30 s
-    for (let i = 0; !gate.first; i++) { await sleep(i < 30 ? 2000 : 30000); gate = await instance.acquire({ ...hello, probe: true }, onHello); if (!gate.first && gate.other?.serverOnly) { quitting = true; app.quit(); return; } }
-  }
-  if (!gate.first && gate.other?.serverOnly) {
-    // the always-on server copy runs: it saves and steps aside; take over once it has gone (a few seconds)
-    for (let i = 0; i < 60 && !gate.first; i++) { await sleep(500); gate = await instance.acquire(hello, onHello); }
-  }
-  if (SERVER_ONLY) { // no window, no tray: serve, and quit cleanly when asked to hand over
-    if (loadState().serverModePaused) { console.log('[server-only] stopped from another device: not serving'); quitting = true; app.quit(); return; }
-    if (loadState().serverModeHeld) { console.log('[server-only] the app was quit completely: not serving until it is opened again'); quitting = true; app.quit(); return; }
-    startedAt = Date.now();
-    const port = await server.start(+process.env.PORT || PREFERRED_PORT, '127.0.0.1', true);
-    console.log(`[server-only] serving on port ${port}`);
-    return;
-  }
+  const gate = await instanceGate;
   if (!gate.first) {
     // Another copy is already running: it has been brought to the front (and given any file to play). Stop here.
     const o = gate.other || {};
@@ -465,7 +420,14 @@ app.whenReady().then(async () => {
     }
     quitting = true; app.quit(); return;
   }
-  if (loadState().serverModeHeld) saveState({ serverModeHeld: false }); // opened again after "Quit completely": Always on serves again after this
+  { // the old Always on keys: remove its Windows task (see OLD_TASK above), then forget them
+    const st = loadState();
+    if ('serverMode' in st || 'serverModePaused' in st || 'serverModeHeld' in st) setTimeout(() => {
+      if (!removeOldTaskSync()) return;
+      const now = loadState(); delete now.serverMode; delete now.serverModePaused; delete now.serverModeHeld;
+      try { fs.writeFileSync(stateFile(), JSON.stringify(now)); } catch {}
+    }, 3000);
+  }
   await createWindow();
   createTray();
   // Windows locked: sign out users who asked for that (Settings → Your account)
@@ -479,16 +441,5 @@ app.whenReady().then(async () => {
   dialog.showErrorBox('Smile Media Streamer could not start', String(err && err.stack || err));
   app.quit();
 });
-app.on('before-quit', () => {
-  // Always on: quitting the desktop app while someone stays signed in hands over to the background copy at once
-  // (it waits for this copy to go). Windows signing out or shutting down needs nothing: the task's own triggers do it.
-  if (!SERVER_ONLY && origin && !quitting2 && !sessionEnding && !updating && alwaysOn() && !loadState().serverModeHeld) { // origin: this copy served (not one that found another copy running)
-    quitting2 = true;
-    serverModeLib.startNow(taskCmd).then(ok => console.log(ok ? '[always on] the background copy takes over' : '[always on] Windows didn’t start the background copy; the next sign-out or restart will'));
-    try { const { Notification } = require('electron'); if (Notification.isSupported()) new Notification({ title: 'Still serving in the background (Always on)', body: 'Your other devices can keep watching. To quit without this, use Quit completely in the tray menu; turn it off in Settings → Other devices.', silent: true }).show(); } catch {}
-  }
-  quitting = true; closeVlc(); server.flush();
-});
-let quitting2 = false, updating = false;
-if (process.env.SVV_TEST_QUIT_AFTER && !SERVER_ONLY) app.whenReady().then(() => setTimeout(process.env.SVV_TEST_QUIT_COMPLETELY ? quitCompletely : quitApp, +process.env.SVV_TEST_QUIT_AFTER)); // tools/test-server-mode.js only
+app.on('before-quit', () => { quitting = true; closeVlc(); server.flush(); });
 app.on('window-all-closed', () => app.quit());

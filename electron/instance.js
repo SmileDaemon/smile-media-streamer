@@ -12,7 +12,7 @@ const os = require('os');
 const path = require('path');
 
 const user = (() => { try { return os.userInfo().username; } catch { return process.env.USERNAME || 'user'; } })();
-// SVV_INSTANCE_TAG: tests only (tools/test-server-mode.js), so a copy run from source never talks to the installed app
+// SVV_INSTANCE_TAG: tests only, so a copy run from source never talks to the installed app
 const tag = (process.env.SVV_INSTANCE_TAG ? 'svv-test-' + process.env.SVV_INSTANCE_TAG : 'smile-video-viewer-' + user).toLowerCase().replace(/[^a-z0-9_-]/g, '_');
 const PIPE = process.platform === 'win32' ? `\\\\.\\pipe\\${tag}` : path.join(os.tmpdir(), `${tag}.sock`);
 
