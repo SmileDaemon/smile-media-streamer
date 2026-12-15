@@ -38,16 +38,17 @@ code, kbd { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; fon
   backdrop-filter: saturate(160%) blur(14px); -webkit-backdrop-filter: saturate(160%) blur(14px);
   border-bottom: 1px solid rgba(255, 255, 255, .06); }
 .site-header .wrap { display: flex; align-items: center; gap: 24px; height: 64px; }
-.brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; letter-spacing: -.01em; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
 .brand img { width: 34px; height: 34px; border-radius: 50%; box-shadow: 0 0 18px rgba(var(--brand-rgb), .45); }
 .brand:hover { color: #fff; }
 .nav { display: flex; align-items: center; gap: 4px; margin-left: auto; }
-.nav a { color: var(--muted); text-decoration: none; padding: 8px 12px; border-radius: 8px; font-size: 15px; }
+.nav a { color: var(--muted); text-decoration: none; padding: 8px 12px; border-radius: 8px; font-size: 15px; white-space: nowrap; }
 .nav a:hover, .nav a[aria-current="page"] { color: var(--text); background: rgba(255, 255, 255, .05); }
 .nav .btn { margin-left: 8px; }
 .nav-toggle { display: none; margin-left: auto; background: none; border: 1px solid var(--line); color: var(--text);
   border-radius: 8px; padding: 6px 10px; font: inherit; cursor: pointer; }
-@media (max-width: 760px) {
+/* The full menu needs about 900px (brand + 7 links); below that it folds into the Menu button. Raise this if a link is added. */
+@media (max-width: 920px) {
   .nav-toggle { display: block; }
   .nav { display: none; position: absolute; top: 64px; left: 0; right: 0; flex-direction: column; align-items: stretch;
     background: var(--bg2); border-bottom: 1px solid var(--line); padding: 12px 24px 18px; }

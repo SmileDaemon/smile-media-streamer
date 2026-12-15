@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- The login server's address goes in two places on this page: "connect-src" here and the "login-server" meta below
+     (e.g. https://smile-media-streamer-login.<subdomain>.workers.dev). Until it is filled in, the page says accounts
+     can't be managed here yet. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://smile-media-streamer-login.smilemediastreamer.workers.dev; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="login-server" content="https://smile-media-streamer-login.smilemediastreamer.workers.dev">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Your account · Smile Media Streamer</title>
+<meta name="description" content="Sign in to your Smile Media Streamer account to change your username or password, link Google, or delete the account.">
+<meta name="theme-color" content="#0b0c10">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/icon-192.png">
+<link rel="apple-touch-icon" href="assets/img/icon-192.png">
+<link rel="canonical" href="https://smiledaemon.github.io/smile-media-streamer/account.html">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/account.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/logo-64.png" alt="" width="34" height="34">Smile Media Streamer</a>
+    <button class="nav-toggle" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main">
+      <a href="./#features">Features</a>
+      <a href="./#screenshots">Screenshots</a>
+      <a href="./#how">How it works</a>
+      <a href="./#privacy">Privacy</a>
+      <a href="./#faq">FAQ</a>
+      <a href="account.html" aria-current="page">Account</a>
+      <a class="btn primary small" href="download.html">Download</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="acct">
+  <h1>Your account</h1>
+  <p class="acct-lead">The account you sign in to Smile Media Streamer with, if your PC uses the login service. Your library,
+    profiles and settings stay on your PC and aren't shown or changed here.</p>
+
+  <p class="acct-msg" id="msg" role="status" aria-live="polite"></p>
+  <noscript><p class="acct-msg error">This page needs JavaScript.</p></noscript>
+
+  <!-- not set up yet -->
+  <section class="acct-card" id="v-off" hidden>
+    <h2>Not available yet</h2>
+    <p>Accounts can't be managed on this website yet. You can still change your account in the app: <b>Settings → Account</b>.</p>
+  </section>
+
+  <!-- sign in -->
+  <section class="acct-card" id="v-signin" hidden>
+    <h2>Sign in</h2>
+    <form id="f-signin" novalidate>
+      <label>Email or username<input name="identifier" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn primary wide" type="submit">Sign in</button>
+    </form>
+    <div class="or"><span>or</span></div>
+    <button class="btn wide" type="button" data-google="signin"><img src="assets/img/google-g.svg" alt="" width="18" height="18">Continue with Google</button>
+    <p class="acct-links"><a href="#register" data-go="register">Create an account</a> · <a href="#forgot" data-go="forgot">Forgot password?</a></p>
+  </section>
+
+  <!-- create an account -->
+  <section class="acct-card" id="v-register" hidden>
+    <h2>Create an account</h2>
+    <form id="f-register" novalidate>
+      <label>Email<input name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required></label>
+      <label>Username <span class="opt">(optional)</span><input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" pattern="[A-Za-z0-9_.\-]{3,32}"></label>
+      <p class="hint">3–32 letters, numbers, or . _ - You can sign in with it instead of your email.</p>
+      <label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label>Password again<input name="password2" type="password" autocomplete="new-password" minlength="8" required></label>
+      <p class="hint">At least 8 characters.</p>
+      <button class="btn primary wide" type="submit">Create account</button>
+    </form>
+    <p class="acct-links"><a href="#signin" data-go="signin">I already have an account</a></p>
+  </section>
+
+  <!-- confirm the email address -->
+  <section class="acct-card" id="v-verify" hidden>
+    <h2>Check your email</h2>
+    <p>We sent a 6-digit code to <b data-field="verify-email"></b>. It works for 15 minutes.</p>
+    <form id="f-verify" novalidate>
+      <label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]*" required></label>
+      <button class="btn primary wide" type="submit">Confirm</button>
+    </form>
+    <p class="acct-links"><a href="#" data-action="resend">Send a new code</a> · <a href="#signin" data-go="signin">Back to sign in</a></p>
+  </section>
+
+  <!-- forgot password -->
+  <section class="acct-card" id="v-forgot" hidden>
+    <h2>Forgot password</h2>
+    <form id="f-forgot" novalidate>
+      <p>Enter your email or username, and we'll email you a code.</p>
+      <label>Email or username<input name="identifier" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <button class="btn primary wide" type="submit">Email me a code</button>
+    </form>
+    <form id="f-reset" novalidate hidden>
+      <p>If there's an account, we sent a code to its email address. Enter it with your new password.</p>
+      <label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
+      <label>New password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label>New password again<input name="password2" type="password" autocomplete="new-password" minlength="8" required></label>
+      <button class="btn primary wide" type="submit">Set new password</button>
+    </form>
+    <p class="acct-links"><a href="#signin" data-go="signin">Back to sign in</a></p>
+  </section>
+
+  <!-- signed in -->
+  <section id="v-account" hidden>
+    <div class="acct-card">
+      <div class="acct-who">
+        <div>
+          <h2 data-field="name"></h2>
+          <p class="muted" data-field="email"></p>
+        </div>
+        <button class="btn small" type="button" data-action="signout">Sign out</button>
+      </div>
+      <p class="hint" data-field="session"></p>
+    </div>
+
+    <div class="acct-card">
+      <h2>Username</h2>
+      <form id="f-username" novalidate>
+        <label>Username <span class="opt">(empty to remove it)</span><input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32"></label>
+        <button class="btn primary" type="submit">Save username</button>
+      </form>
+    </div>
+
+    <div class="acct-card">
+      <h2 data-field="pw-title">Password</h2>
+      <form id="f-password" novalidate>
+        <label>New password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label>New password again<input name="password2" type="password" autocomplete="new-password" minlength="8" required></label>
+        <p class="hint">Signs you out of this website everywhere else. Your PCs ask for the new password next time.</p>
+        <button class="btn primary" type="submit">Save password</button>
+      </form>
+    </div>
+
+    <div class="acct-card">
+      <h2>Google</h2>
+      <p data-field="google"></p>
+      <button class="btn" type="button" data-action="google-link" hidden><img src="assets/img/google-g.svg" alt="" width="18" height="18">Link Google</button>
+      <button class="btn" type="button" data-action="google-unlink" hidden>Unlink Google</button>
+    </div>
+
+    <div class="acct-card danger">
+      <h2>Delete account</h2>
+      <p>Deletes your account on the login service: your email address, username, Google link and password check. You
+        can't undo it. Profiles on your PCs stay, but can't sign in with this account any more.</p>
+      <form id="f-delete" novalidate>
+        <label>Type DELETE to confirm<input name="confirm" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+        <button class="btn danger-btn" type="submit">Delete my account</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- the password again (or an emailed code) before a change -->
+  <dialog id="reauth" aria-labelledby="reauth-title">
+    <form method="dialog" id="f-reauth" novalidate>
+      <h2 id="reauth-title">Confirm it's you</h2>
+      <p data-field="reauth-why"></p>
+      <div data-part="password">
+        <label>Current password<input name="password" type="password" autocomplete="current-password"></label>
+        <p class="acct-links"><a href="#" data-action="reauth-code">Email me a code instead</a></p>
+      </div>
+      <div data-part="code" hidden>
+        <p>We sent a 6-digit code to <b data-field="reauth-email"></b>.</p>
+        <label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>
+      </div>
+      <p class="acct-msg error" data-field="reauth-msg" role="alert"></p>
+      <div class="row-btns">
+        <button class="btn" type="button" value="cancel" data-action="reauth-cancel">Cancel</button>
+        <button class="btn primary" type="submit" value="ok">Continue</button>
+      </div>
+    </form>
+  </dialog>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="cols">
+      <a class="brand" href="./"><img src="assets/img/logo-64.png" alt="" width="34" height="34">Smile Media Streamer</a>
+      <nav aria-label="Footer">
+        <a href="./">Home</a>
+        <a href="download.html">Download</a>
+        <a href="account.html">Account</a>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="terms.html">Terms of Service</a>
+      </nav>
+    </div>
+    <p class="credits">© 2026 Smile Media Streamer. Google is a trademark of Google LLC.</p>
+  </div>
+</footer>
+<script src="assets/site.js" defer></script>
+<script type="module" src="assets/account.js"></script>
+</body>
+</html>

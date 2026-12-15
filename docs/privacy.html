@@ -24,6 +24,7 @@
       <a href="./#how">How it works</a>
       <a href="./#privacy">Privacy</a>
       <a href="./#faq">FAQ</a>
+      <a href="account.html">Account</a>
       <a class="btn primary small" href="download.html">Download</a>
     </nav>
   </div>
@@ -31,7 +32,7 @@
 
 <main id="main" class="legal">
   <h1>Privacy Policy</h1>
-  <p class="updated">Effective December 13, 2026</p>
+  <p class="updated">Effective December 15, 2026</p>
 
   <div class="summary">
     <ul>
@@ -112,19 +113,21 @@
   <p>Chromecast, smart TVs and DLNA players are reached only on your own network. The download from this website contains no API keys: features that need one stay off until you add your own key or link to a PC that has one.</p>
 
   <h2 id="login">5. The optional login service</h2>
-  <p>The app can let people sign in with an email address (or a username they pick) and password, or with Google, through a login service we run. It is used only when the admin of the PC you use has turned it on; until then, sign-in stays on the PC.</p>
+  <p>The app can let people sign in with an email address (or a username they pick) and password, or with Google, through a login service we run. It is used only when the admin of the PC you use has turned it on; until then, sign-in stays on the PC. You can also sign in to it on this website's <a href="account.html">Account</a> page to change your username or password, link or unlink Google, or delete the account.</p>
   <h3>What the login service keeps</h3>
   <table>
     <thead><tr><th>Information</th><th>Why</th><th>How long</th></tr></thead>
     <tbody>
       <tr><td>Your email address, and whether you confirmed it</td><td>To identify your account and send you sign-in codes</td><td>Until your account is deleted. Accounts that are never confirmed are deleted after 7 days.</td></tr>
       <tr><td>An optional username</td><td>So you can sign in with it instead of your email</td><td>Until your account is deleted</td></tr>
-      <tr><td>A check value for your password</td><td>To check your password. Your PC stretches the password with scrypt before sending it, and we store only a keyed hash of that, so the password itself never reaches us.</td><td>Until your account is deleted</td></tr>
+      <tr><td>A check value for your password</td><td>To check your password. Your PC (or the Account page, in your browser) stretches the password with scrypt before sending it, and we store only a keyed hash of that, so the password itself never reaches us.</td><td>Until your account is deleted</td></tr>
       <tr><td>Your Google account ID</td><td>Only if you use “Continue with Google”, to recognize you next time</td><td>Until your account is deleted</td></tr>
       <tr><td>When the account was created and last changed</td><td>To run and secure the service</td><td>Until your account is deleted</td></tr>
       <tr><td>One-time email codes (a hash of the code only)</td><td>To confirm your address or reset your password</td><td>15 minutes, then deleted by a daily cleanup</td></tr>
-      <tr><td>Rate-limit and lockout counters, which can include an IP address, an email address or username, or an account ID</td><td>To stop password guessing and abuse</td><td>Until the limit resets (minutes to a day)</td></tr>
-      <tr><td>Unfinished “Continue with Google” sign-ins</td><td>To finish a sign-in started on a PC</td><td>They expire after 10 minutes and are deleted by the daily cleanup</td></tr>
+      <tr><td>Rate-limit and lockout counters, which can include an IP address, an email address or username, or an account ID</td><td>To stop password guessing and abuse</td><td>Up to about two days: deleted by the daily cleanup once the limit is over (limits last from minutes to a day)</td></tr>
+      <tr><td>Account page sign-ins: a hash of a random session token, which account it belongs to, and when it expires</td><td>To keep you signed in on the Account page. The token itself stays in your browser's session storage for that tab.</td><td>About an hour, then deleted by the daily cleanup. Signing out or deleting the account deletes it at once, and changing your password deletes your other sign-ins.</td></tr>
+      <tr><td>Your IP address, when you use the Account page</td><td>Counted for rate limits and lockouts against password guessing (it is not stored with your account)</td><td>Up to about a day: deleted by the daily cleanup once the hour's limit is over</td></tr>
+      <tr><td>Unfinished “Continue with Google” sign-ins</td><td>To finish a sign-in started on a PC or on the Account page</td><td>They expire after 10 minutes and are deleted by the daily cleanup</td></tr>
       <tr><td>A random ID for each PC that uses the service, and when it was last used</td><td>To recognize each PC's requests and limit abuse</td><td>As long as the service runs</td></tr>
     </tbody>
   </table>
@@ -135,7 +138,7 @@
   <h2 id="google">6. Google user data</h2>
   <p>When you choose “Continue with Google”, we ask Google only for the basic sign-in permissions (<code>openid</code> and <code>email</code>). Google then shares your Google account ID and your email address with us.</p>
   <ul>
-    <li>We use them only to sign you in and to link your Google account to your profile on the PC you use.</li>
+    <li>We use them only to sign you in, and to link your Google account to your account and to your profile on the PC you use.</li>
     <li>We don't use them for advertising, don't sell them, and don't share them with anyone except the providers that run the login service (above) or when the law requires it.</li>
     <li>Nobody reads them except to keep the service secure, to comply with the law, or with your permission.</li>
     <li>We never get access to your Gmail, contacts, files or anything else in your Google account.</li>
@@ -146,6 +149,7 @@
   <h2 id="website">7. This website</h2>
   <p>This website has no cookies, analytics or ads. Our hosting provider serves the pages and the downloads, and may log technical information such as your IP address when you visit or download.</p>
   <p>The download page asks our hosting provider, from your browser, which version is newest, and remembers the answer in your browser's session storage until you close the tab.</p>
+  <p>The <a href="account.html">Account</a> page talks only to our login service (section 5), from your browser. Your password is stretched in your browser before it is sent, and your sign-in is kept in the tab's session storage, not in a cookie, until you sign out or close the tab.</p>
 
   <h2 id="sharing">8. Selling and sharing</h2>
   <p>We don't sell personal information, share it for advertising, or use it to build profiles of you. We only disclose information to the service providers named above, or if the law requires it.</p>
@@ -160,7 +164,7 @@
   <ul>
     <li><b>Data on your PC:</b> you control it. Change or delete accounts in Settings → Users, clear your history in 🕘 History, or delete the app's data folder to remove everything.</li>
     <li><b>Online lookups:</b> remove an API key, unlink Trakt, or untick the features you don't want, and the app stops contacting that service.</li>
-    <li><b>Login service account:</b> you can ask us to see, correct or delete it. We delete the account together with its codes and lockout counters.</li>
+    <li><b>Login service account:</b> you can change your username and password, link or unlink Google, or delete the account yourself on the <a href="account.html">Account</a> page, or ask us to see, correct or delete it. We delete the account together with its codes, lockout counters and sign-ins.</li>
   </ul>
   <p>Depending on where you live (for example under the GDPR in the EU and UK, or under California law), you may have rights to access, correct, delete or export your personal information and to object to or restrict how it is used. For the login service we rely on providing the service you asked for, and on our legitimate interest in keeping it secure. You can also complain to your local data protection authority.</p>
 
@@ -178,6 +182,7 @@
       <nav aria-label="Footer">
         <a href="./">Home</a>
         <a href="download.html">Download</a>
+        <a href="account.html">Account</a>
         <a href="privacy.html" aria-current="page">Privacy Policy</a>
         <a href="terms.html">Terms of Service</a>
       </nav>
