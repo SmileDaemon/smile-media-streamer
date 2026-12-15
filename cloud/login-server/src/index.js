@@ -1,8 +1,11 @@
 // Smile Media Streamer login server: a Cloudflare Worker with a D1 database (see README.md).
 //
-// Who talks to it: each Smile Media Streamer PC, server to server, with its own PC key. Browsers only come here for
-// Google's redirect back after "Continue with Google". Phones and other devices sign in through their PC as before.
-// Passwords never reach this server: the PC stretches them with scrypt first, and only an HMAC of that is stored.
+// Who talks to it: each Smile Media Streamer PC, server to server, with its own PC key. Phones and other devices sign
+// in through their PC as before. Browsers come for Google's redirect back after "Continue with Google", and the
+// website's account page (docs/account.html) uses the /web/* routes: only from the website's origin (CORS), rate
+// limited by IP address where the PC routes use the PC, with a short-lived session token (a bearer header, no cookies).
+// Passwords never reach this server: the PC (or the account page, with the same scrypt settings) stretches them first,
+// and only an HMAC of that is stored.
 // It knows who people are (email, optional username, Google ID), never what is in anyone's library. Roles, kids
 // profiles and who may use which PC stay on the PCs.
 
@@ -15,6 +18,9 @@ const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const CODE_MINUTES = 15, FLOW_MINUTES = 10;
 const LOCK_MAX = 10, LOCK_WINDOW = 15 * MIN;        // wrong passwords per account before it is locked for a while
 const MAIL_PER_DAY = 280;                           // well under Gmail's ~500 a day for a personal account
+const WEB_ORIGIN = 'https://smiledaemon.github.io'; // the website (GitHub Pages); its account page is the only one let in
+const WEB_PAGE = WEB_ORIGIN + '/smile-media-streamer/account.html';
+const SESSION_MINUTES = 60, WEB_FAIL_MAX = 60;      // website sign-ins last an hour; wrong passwords per IP address an hour
 
 const EMAIL = /^[^\s@"<>,;]{1,64}@[^\s@"<>,;]{1,190}\.[^\s@"<>,;]{2,63}$/;
 const USERNAME = /^[a-zA-Z0-9_.-]{3,32}$/;
@@ -138,7 +144,8 @@ async function checkPassword(env, ctx, identifier, key) {
   const lockKey = 'lock:' + (acct ? acct.id : 'x:' + String(identifier || '').trim().toLowerCase().slice(0, 254));
   const until = await lockedUntil(env, lockKey, LOCK_MAX);
   if (until) fail(423, 'Too many wrong passwords. This account is locked for a few minutes.', { lockedUntil: until });
-  const pcUntil = await lockedUntil(env, `pcfail:${ctx.pc}`, 300);
+  // per PC, or per IP address for the website (ctx.pc is then "ip:<address>"; fewer tries, as anyone can send them)
+  const pcUntil = await lockedUntil(env, `pcfail:${ctx.pc}`, ctx.web ? WEB_FAIL_MAX : 300);
   if (pcUntil) fail(429, 'Too many wrong passwords from this PC. Try again later.', { retryAt: pcUntil });
   const v = await verifierOf(env, key);
   if (acct && acct.verifier && same(acct.verifier, v)) { await unlock(env, lockKey); return acct; }
@@ -285,6 +292,7 @@ const ROUTES = {
     await env.DB.prepare('UPDATE accounts SET salt = ?1, kdf = ?2, verifier = ?3, email_verified = 1, updated = ?4 WHERE id = ?5')
       .bind(salt, KDF, await verifierOf(env, key), now(), a.id).run();
     await unlock(env, `lock:${a.id}`);
+    await endSessions(env, a.id); // a new password signs the website out everywhere
     return { account: pub(await byId(env, a.id)) };
   },
   // Change the username or password, or drop the Google link. Needs the password, or a code from /reset/start.
@@ -311,6 +319,7 @@ const ROUTES = {
       try { await env.DB.prepare(`UPDATE accounts SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, a.id).run(); }
       catch (e) { if (/UNIQUE/i.test(String(e?.message))) fail(409, 'That username is taken. Pick another one.', { field: 'username' }); throw e; }
     }
+    if (b.newKey || b.removeGoogle) await endSessions(env, a.id, ctx.keep); // website sign-ins end, except the one making the change
     return { account: pub(await byId(env, a.id)) };
   },
   async '/account/delete'(env, b, ctx) {
@@ -321,6 +330,7 @@ const ROUTES = {
       env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(a.id),
       env.DB.prepare('DELETE FROM codes WHERE email = ?').bind(a.email),
       env.DB.prepare('DELETE FROM limits WHERE key = ?').bind('lock:' + a.id),
+      env.DB.prepare('DELETE FROM web_sessions WHERE account_id = ?').bind(a.id),
     ]);
     return { ok: true, id: a.id };
   },
@@ -335,21 +345,14 @@ const ROUTES = {
     if (ret.length > 300 || !/^https?:$/.test(u.protocol) || u.username || u.password || u.search || u.hash
       || !u.pathname.endsWith('/api/login/google/done')) fail(400, 'Bad request.');
     await limit(env, `gflow:${ctx.pc}`, 60, HOUR, 'Too many Google sign-ins from this PC. Try again later.');
-    const id = b64u(rand(16)), verifier = b64u(rand(32));
-    await env.DB.prepare('INSERT INTO google_flows (id, pc_id, verifier, return_to, created) VALUES (?1, ?2, ?3, ?4, ?5)')
-      .bind(id, ctx.pc, verifier, u.href, now()).run();
-    const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirectUri(env, ctx.origin), response_type: 'code',
-      scope: 'openid email', state: id, prompt: 'select_account', code_challenge_method: 'S256',
-      code_challenge: b64u(await crypto.subtle.digest('SHA-256', enc.encode(verifier))) });
-    return { flow: id, url: 'https://accounts.google.com/o/oauth2/v2/auth?' + q };
+    return googleFlow(env, ctx.pc, u.href, ctx.origin);
   },
   async '/google/finish'(env, b, ctx) {
     const id = String(b.flow || '');
     const f = FLOW_ID.test(id) && await env.DB.prepare('SELECT * FROM google_flows WHERE id = ?').bind(id).first();
     if (!f || f.pc_id !== ctx.pc || now() - f.created > FLOW_MINUTES * MIN) fail(400, 'This Google sign-in has expired. Try again.', { expired: true });
     const drop = () => env.DB.prepare('DELETE FROM google_flows WHERE id = ?').bind(id).run();
-    if (f.error) { await drop(); fail(400, f.error === 'cancelled' ? 'Google sign-in was cancelled.' : f.error === 'email'
-      ? 'Google has not confirmed the email address on that Google account.' : "Google sign-in didn't work. Try again.", { expired: true }); }
+    if (f.error) { await drop(); fail(400, flowError(f.error), { expired: true }); }
     if (!f.account_id || !f.done_hash) fail(409, 'Google sign-in is not finished yet.', { pending: true });
     if (!same(f.done_hash, await sha256(String(b.code || '')))) {
       if (f.tries >= 2) await drop(); else await env.DB.prepare('UPDATE google_flows SET tries = tries + 1 WHERE id = ?').bind(id).run();
@@ -361,6 +364,22 @@ const ROUTES = {
     return { account: pub(a) };
   },
 };
+
+// A "Continue with Google" flow. owner: the PC's id, or for the website "web|<hash of the page's bind secret>|<account
+// id to link Google to, or empty>"; a PC's id never contains "|", so neither side can collect the other's flows.
+async function googleFlow(env, owner, returnTo, origin) {
+  const id = b64u(rand(16)), verifier = b64u(rand(32));
+  await env.DB.prepare('INSERT INTO google_flows (id, pc_id, verifier, return_to, created) VALUES (?1, ?2, ?3, ?4, ?5)')
+    .bind(id, owner, verifier, returnTo, now()).run();
+  const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirectUri(env, origin), response_type: 'code',
+    scope: 'openid email', state: id, prompt: 'select_account', code_challenge_method: 'S256',
+    code_challenge: b64u(await crypto.subtle.digest('SHA-256', enc.encode(verifier))) });
+  return { flow: id, url: 'https://accounts.google.com/o/oauth2/v2/auth?' + q };
+}
+const flowError = e => e === 'cancelled' ? 'Google sign-in was cancelled.'
+  : e === 'email' ? 'Google has not confirmed the email address on that Google account.'
+  : e === 'taken' ? 'That Google account is already linked to another Smile Media Streamer account.'
+  : "Google sign-in didn't work. Try again.";
 
 // The ID token comes straight from Google's token endpoint over HTTPS, so its claims can be read without
 // checking the signature (OpenID Connect Core 3.1.3.7); the issuer, audience and expiry are still checked.
@@ -390,10 +409,21 @@ async function googleCallback(env, url) {
   if (!c) { console.error('google token', r.status, tok.error || ''); return failFlow('google'); }
   const email = normEmail(c.email);
   if (!email || !verifiedEmail(c)) return failFlow('email');
-  const a = await googleAccount(env, String(c.sub), email);
+  const link = String(f.pc_id).startsWith('web|') ? String(f.pc_id).split('|')[2] : ''; // the website links Google to a signed-in account
+  const a = link ? await linkGoogle(env, link, String(c.sub)) : await googleAccount(env, String(c.sub), email);
+  if (!a) return failFlow('taken');
   const done = b64u(rand(24));
   await env.DB.prepare('UPDATE google_flows SET account_id = ?1, done_hash = ?2 WHERE id = ?3').bind(a.id, await sha256(done), id).run();
   return back({ code: done });
+}
+// Linking from the website: the Google account may have another email address; it must not be another account's already.
+async function linkGoogle(env, accountId, sub) {
+  const bySub = await env.DB.prepare('SELECT id FROM accounts WHERE google_sub = ?').bind(sub).first();
+  if (bySub && bySub.id !== accountId) return null;
+  const a = await byId(env, accountId);
+  if (!a) return null;
+  if (!bySub) await env.DB.prepare('UPDATE accounts SET google_sub = ?1, updated = ?2 WHERE id = ?3').bind(sub, now(), accountId).run();
+  return a;
 }
 async function googleAccount(env, sub, email) {
   const t = now();
@@ -459,9 +489,124 @@ async function gmailCallback(env, url) {
   return page(200, 'Gmail connected', `Sign-in codes now come from ${who}. You can close this page.`);
 }
 
+// ---------- the website's account page (docs/account.html): POST /web/*, JSON ----------
+// Only the website's origin is let in (CORS; with DEV_OUTBOX=1 also http://localhost and 127.0.0.1 for testing). Limits
+// and lockouts count per IP address (cf-connecting-ip) where the PC routes count per PC; the per-account lockout is
+// the same. The page stretches the password with the same scrypt settings as a PC, so one verifier works for both.
+// Signing in gives a random session token (only its hash is kept), sent back as "authorization: Bearer <token>" and
+// kept in the page's sessionStorage: no cookies. Changes need the password again, or an emailed code (/web/code).
+const DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
+const webOriginOk = (env, o) => o === WEB_ORIGIN || (env.DEV_OUTBOX === '1' && DEV_ORIGIN.test(o));
+function webPageOk(env, s) { // where Google sends the browser back: exactly the account page
+  if (s === WEB_PAGE) return true;
+  if (env.DEV_OUTBOX !== '1' || s.length > 300) return false;
+  let u; try { u = new URL(s); } catch { return false; }
+  return DEV_ORIGIN.test(u.origin) && u.href === s && /\/account\.html$/.test(u.pathname) && !u.search && !u.hash;
+}
+const TOKEN = /^Bearer ([A-Za-z0-9_-]{43})$/;
+async function newSession(env, accountId) {
+  const token = b64u(rand(32)), t = now(), expires = t + SESSION_MINUTES * MIN;
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM web_sessions WHERE account_id = ?1 AND expires < ?2').bind(accountId, t),
+    env.DB.prepare('INSERT INTO web_sessions (token_hash, account_id, created, expires) VALUES (?1, ?2, ?3, ?4)').bind(await sha256(token), accountId, t, expires),
+  ]);
+  return { token, expires };
+}
+function endSessions(env, accountId, keepHash = '') {
+  return env.DB.prepare('DELETE FROM web_sessions WHERE account_id = ?1 AND token_hash != ?2').bind(accountId, keepHash).run();
+}
+async function webSession(req, env) {
+  const m = TOKEN.exec(req.headers.get('authorization') || '');
+  const hash = m && await sha256(m[1]);
+  const s = hash && await env.DB.prepare('SELECT * FROM web_sessions WHERE token_hash = ?').bind(hash).first();
+  const a = s && s.expires > now() && await byId(env, s.account_id);
+  if (!a) fail(401, 'You were signed out. Sign in again.', { signedOut: true });
+  return { a, hash, expires: s.expires };
+}
+const pick = (b, keys) => Object.fromEntries(keys.filter(k => k in b).map(k => [k, b[k]]));
+async function reauth(env, ctx, a, b) { // the password again, or a code from /web/code
+  if (b.code) await useCode(env, a.email, 'reset', b.code);
+  else if ((await checkPassword(env, ctx, a.email, b.key)).id !== a.id) fail(401, 'Wrong password.');
+}
+const WEB = {
+  '/web/salt': { async run(env, b, ctx) { await limit(env, `websalt:${ctx.ip}`, 120, HOUR, 'Too many tries from this network. Try again later.'); return ROUTES['/login/salt'](env, b, ctx); } },
+  '/web/login': { async run(env, b, ctx) {
+    const a = await checkPassword(env, ctx, b.identifier, b.key);
+    if (!a.email_verified) { await quietly(sendCode(env, a.email, 'verify')); return { needsVerify: true, email: a.email }; }
+    return { account: pub(a), ...(await newSession(env, a.id)) };
+  } },
+  '/web/register': { run: (env, b, ctx) => ROUTES['/register'](env, pick(b, ['email', 'username', 'salt', 'key']), ctx) },
+  // the page signs in again afterwards with the key it still holds
+  '/web/verify': { async run(env, b, ctx) { await limit(env, `webcode:${ctx.ip}`, 30, HOUR, 'Too many codes from this network. Try again later.'); await ROUTES['/verify'](env, b); return { ok: true }; } },
+  '/web/verify/resend': { async run(env, b, ctx) { await limit(env, `webmail:${ctx.ip}`, 20, HOUR, 'Too many emails from this network. Try again later.'); return ROUTES['/verify/resend'](env, b); } },
+  '/web/reset/start': { run: (env, b, ctx) => ROUTES['/reset/start'](env, b, ctx) },
+  '/web/reset/finish': { async run(env, b, ctx) { await limit(env, `webcode:${ctx.ip}`, 30, HOUR, 'Too many codes from this network. Try again later.'); await ROUTES['/reset/finish'](env, b); return { ok: true }; } },
+  '/web/google/start': { async run(env, b, ctx) { return webGoogleStart(env, ctx, b.returnTo, ''); } },
+  '/web/google/finish': { async run(env, b) {
+    const id = String(b.flow || '');
+    const f = FLOW_ID.test(id) && await env.DB.prepare('SELECT * FROM google_flows WHERE id = ?').bind(id).first();
+    const [kind, bindHash, link] = String(f?.pc_id || '').split('|');
+    if (!f || kind !== 'web' || !same(bindHash, await sha256(String(b.bind || ''))) || now() - f.created > FLOW_MINUTES * MIN)
+      fail(400, 'This Google sign-in has expired. Try again.', { expired: true });
+    const drop = () => env.DB.prepare('DELETE FROM google_flows WHERE id = ?').bind(id).run();
+    if (f.error) { await drop(); fail(400, flowError(f.error), { expired: true }); }
+    if (!f.account_id || !f.done_hash || !same(f.done_hash, await sha256(String(b.code || '')))) {
+      await drop(); fail(400, 'This Google sign-in has expired. Try again.', { expired: true });
+    }
+    await drop();
+    const a = await byId(env, f.account_id);
+    if (!a) fail(400, 'This Google sign-in has expired. Try again.', { expired: true });
+    return link ? { account: pub(a), linked: true } : { account: pub(a), ...(await newSession(env, a.id)) };
+  } },
+  // signed in (authorization: Bearer <token>)
+  '/web/me': { auth: true, run: (env, b, ctx, s) => ({ account: pub(s.a), expires: s.expires }) },
+  '/web/logout': { auth: true, async run(env, b, ctx, s) { await env.DB.prepare('DELETE FROM web_sessions WHERE token_hash = ?').bind(s.hash).run(); return { ok: true }; } },
+  '/web/code': { auth: true, async run(env, b, ctx, s) { // instead of the password: for accounts without one, or forgotten
+    if (!(await mailReady(env))) fail(503, "The login server can't send emails yet.");
+    await limit(env, `webmail:${ctx.ip}`, 20, HOUR, 'Too many emails from this network. Try again later.');
+    await sendCode(env, s.a.email, 'reset');
+    return { ok: true, email: s.a.email };
+  } },
+  '/web/account/update': { auth: true, run: (env, b, ctx, s) => ROUTES['/account/update'](env,
+    { ...pick(b, ['key', 'code', 'username', 'salt', 'newKey', 'removeGoogle']), identifier: s.a.email }, { ...ctx, keep: s.hash }) },
+  '/web/account/delete': { auth: true, async run(env, b, ctx, s) {
+    await ROUTES['/account/delete'](env, { ...pick(b, ['key', 'code']), identifier: s.a.email }, ctx);
+    return { ok: true };
+  } },
+  '/web/google/link': { auth: true, async run(env, b, ctx, s) { await reauth(env, ctx, s.a, b); return webGoogleStart(env, ctx, b.returnTo, s.a.id); } },
+};
+async function webGoogleStart(env, ctx, returnTo, linkId) {
+  if (!googleReady(env)) fail(501, 'Google sign-in is not set up on the login server.');
+  if (!webPageOk(env, String(returnTo || ''))) fail(400, 'Bad request.');
+  await limit(env, `gflow:${ctx.pc}`, 30, HOUR, 'Too many Google sign-ins from this network. Try again later.');
+  const bind = b64u(rand(32)); // kept by the page: only the browser that started can finish
+  return { ...(await googleFlow(env, `web|${await sha256(bind)}|${linkId}`, String(returnTo), ctx.origin)), bind };
+}
+async function webRoute(req, env, url) {
+  const origin = req.headers.get('origin') || '';
+  if (!webOriginOk(env, origin)) return json({ error: 'Not found.' }, 404); // only the website's own page
+  const withCors = res => { res.headers.set('access-control-allow-origin', origin); res.headers.set('vary', 'Origin'); return res; };
+  if (req.method === 'OPTIONS') return withCors(new Response(null, { status: 204, headers: { 'access-control-allow-methods': 'POST',
+    'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '600' } }));
+  try {
+    const h = req.method === 'POST' && Object.hasOwn(WEB, url.pathname) && WEB[url.pathname];
+    if (!h) fail(404, 'Not found.');
+    const ip = req.headers.get('cf-connecting-ip') || 'local';
+    const ctx = { pc: 'ip:' + ip, ip, web: true, origin: url.origin };
+    await limit(env, `web:${ip}`, 600, HOUR, 'Too many requests from this network. Try again later.');
+    const body = await readJson(req);
+    const s = h.auth ? await webSession(req, env) : null;
+    return withCors(json(await h.run(env, body, ctx, s)));
+  } catch (e) {
+    if (!(e instanceof HttpError)) { console.error(e?.stack || e); return withCors(json({ error: 'The login server had a problem. Try again.' }, 500)); }
+    return withCors(json({ error: e.message.replace(/this PC/g, 'this network'), ...e.extra }, e.status)); // shared limits say "PC"
+  }
+}
+
 async function cleanup(env) {
   const t = now();
   await env.DB.batch([
+    env.DB.prepare('DELETE FROM web_sessions WHERE expires < ?').bind(t),
     env.DB.prepare('DELETE FROM limits WHERE reset < ?').bind(t),
     env.DB.prepare('DELETE FROM codes WHERE expires < ?').bind(t),
     env.DB.prepare('DELETE FROM google_flows WHERE created < ?').bind(t - HOUR),
@@ -474,6 +619,7 @@ async function route(req, env) {
   const url = new URL(req.url), p = url.pathname, m = req.method;
   if (!env.PEPPER || env.PEPPER.length < 32) return json({ error: 'The login server is not set up yet (the PEPPER secret is missing).' }, 503);
   if (m === 'GET' && p === '/') return json({ service: 'smile-media-streamer-login', version: VERSION, email: await mailReady(env), google: googleReady(env) });
+  if (p.startsWith('/web/')) return webRoute(req, env, url); // the website's account page
   if (m === 'GET' && p === '/google/callback') return googleCallback(env, url);
   if (m === 'GET' && p === '/gmail/connect') return gmailConnect(env, url, req.headers.get('cf-connecting-ip') || 'local');
   if (m === 'GET' && p === '/gmail/callback') return gmailCallback(env, url);

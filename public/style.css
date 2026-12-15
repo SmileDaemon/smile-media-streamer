@@ -665,6 +665,8 @@ kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px sol
 .guest-card { display: flex; flex-direction: column; gap: 6px; text-align: left; background: none; border: 0; color: var(--text); cursor: pointer; padding: 0; font: inherit; }
 .guest-thumb { aspect-ratio: 16/9; border-radius: var(--radius); overflow: hidden; display: grid; place-items: center; background: linear-gradient(135deg, var(--thumb1), var(--thumb2)); font-size: 28px; }
 .guest-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.guest-thumb.guest-song { aspect-ratio: 1; } /* 🎵 songs of a music-playlist pass: square covers */
+.guest-player video[poster] { object-fit: contain; } /* a song plays with its cover */
 .guest-card:hover .guest-thumb, .guest-card:focus-visible .guest-thumb { box-shadow: 0 0 0 2px var(--accent); }
 .guest-card-title { font-weight: 600; font-size: 14px; }
 .guest-player { position: fixed; inset: 0; background: #000; display: flex; flex-direction: column; z-index: 10; }
@@ -873,3 +875,25 @@ body.android-app #settings.sp-on[open] { height: 100dvh; }
 }
 /* the phone's own settings (This phone app / This phone: change PC, alerts, offline saves) are for grown-ups; kids get no offline saves */
 body.is-kid #androidBox, body.is-kid #autoOfflineBox, body.is-kid #thisPhoneHead { display: none !important; }
+/* phones: the account picture (usermenu.js) stays on the top bar's first row next to sort, ⟳ and ＋, at the right end,
+   instead of wrapping onto a row of its own (390-412px wide phones had 32-54px left for a 75px button) */
+@media (max-width: 560px) {
+  .topbar { gap: 6px; }
+  .topbar #sort { flex: 1 1 72px; min-width: 72px; max-width: 150px; } /* rows are picked from 72px, then it grows back */
+  .topbar .user-menu-wrap { margin-left: auto; }
+  .topbar .user-menu-wrap .user-menu-btn { padding-left: 8px; padding-right: 8px; gap: 4px; } /* also over body.android-app .btn; its height stays */
+  .topbar .user-menu-btn #meAvatar:not(:empty) { margin-right: 0; }
+}
+/* touch screens: 🎵 music's top row (Albums… tabs, sort, Shuffle all), an album's "← Music" and "Hidden from kids profiles",
+   Now playing's Clear (music.css has the other finger sizes), and Settings → Other devices' "Stop serving in the background" */
+@media (pointer: coarse) {
+  .mu-head .btn, .mu-head select, .mu-page > .btn.small, .mu-qhead .btn, #serverModeBox .btn { min-height: 44px; }
+  .mu-herotext .check { min-height: 44px; }
+}
+/* touch screens: Settings → Your account → iPhone web app (webapp.js) and the pairing screen a phone gets from the web app */
+@media (pointer: coarse) {
+  #webappPairBox .btn, .webapp-pairing .btn, .webapp-pairing input { min-height: 44px; }
+}
+/* phones: the sign-in card ("Who’s watching?") stays inside a 320px screen; its grid column used to grow to the profile
+   tiles’ widest layout (329px), so the whole page scrolled sideways, also under the pairing screen above */
+@media (max-width: 560px) { .auth { grid-template-columns: minmax(0, 1fr); } }

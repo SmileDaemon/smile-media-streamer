@@ -21,20 +21,42 @@
     let me;
     try { const r = await fetch('/api/guest/me', { credentials: 'same-origin' }); if (!r.ok) throw new Error((await r.json()).error); me = await r.json(); }
     catch (e) { return msg(e.message || 'Open your guest link again.'); }
-    $('#guestWhat').textContent = `Hi ${me.label}! You can watch until ${new Date(me.expires).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`;
+    const songs = me.songs || []; // 🎵 a pass for a music playlist (lib/music.js)
+    $('#guestWhat').textContent = `Hi ${me.label}! You can ${songs.length && !me.videos.length ? 'listen' : 'watch'} until ${new Date(me.expires).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`;
     $('#guestLeave').classList.remove('hidden');
-    if (!me.videos.length) return msg('There’s nothing to watch on this pass right now.');
+    if (!me.videos.length && !songs.length) return msg('There’s nothing to watch on this pass right now.');
     msg('');
     $('#guestGrid').replaceChildren(...me.videos.map(v => h('button', { class: 'guest-card', type: 'button', onclick: () => play(v) },
       h('span', { class: 'guest-thumb' }, v.hasThumb ? h('img', { src: `/guest/thumb/${v.id}`, alt: '', loading: 'lazy' }) : h('span', { text: '🎬' })),
       h('span', { class: 'guest-card-title', text: v.title }),
-      v.duration ? h('span', { class: 'muted small', text: fmt(v.duration) }) : null)));
-    if (me.videos.length === 1) play(me.videos[0]);
+      v.duration ? h('span', { class: 'muted small', text: fmt(v.duration) }) : null)),
+    ...songs.map((s, i) => h('button', { class: 'guest-card', type: 'button', onclick: () => playSong(songs, i) },
+      h('span', { class: 'guest-thumb guest-song' }, s.cover ? h('img', { src: `/guest/songcover/${s.id}`, alt: '', loading: 'lazy' }) : h('span', { text: '🎵' })),
+      h('span', { class: 'guest-card-title', text: s.title }),
+      h('span', { class: 'muted small', text: [s.artist, s.duration ? fmtSong(s.duration) : ''].filter(Boolean).join(' · ') }))));
+    if (me.videos.length === 1 && !songs.length) play(me.videos[0]);
     // the pass ends: stop and say so
     setTimeout(() => { $('#guestVideo').pause(); $('#guestPlayer').classList.add('hidden'); $('#guestGrid').replaceChildren(); msg('This guest pass has ended. Thanks for watching!'); }, Math.max(0, me.expires - Date.now()));
   }
+  const fmtSong = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+  let songList = null, songAt = 0;
+  function playSong(list, i) { // songs play one after another; what this browser can't play comes as MP3 (when the PC has ffmpeg)
+    const s = list[i], vid = $('#guestVideo'); if (!s) return;
+    songList = list; songAt = i;
+    vid.src = `/guest/song/${s.id}` + (vid.canPlayType(s.mime) ? '' : '?convert=1');
+    if (s.cover) vid.poster = `/guest/songcover/${s.id}`; else vid.removeAttribute('poster');
+    $('#guestNow').textContent = [s.title, s.artist].filter(Boolean).join(' — ');
+    $('#guestPlayer').classList.remove('hidden'); $('#guestMain').classList.add('hidden');
+    if ('mediaSession' in navigator) try { navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, album: s.album, artwork: s.cover ? [{ src: new URL(`/guest/songcover/${s.id}`, location.href).href }] : [] }); } catch {}
+    vid.play().catch(() => {});
+  }
+  $('#guestVideo').addEventListener('ended', () => { if (songList && songAt + 1 < songList.length) playSong(songList, songAt + 1); });
+  if ('mediaSession' in navigator) try {
+    navigator.mediaSession.setActionHandler('nexttrack', () => { if (songList && songAt + 1 < songList.length) playSong(songList, songAt + 1); });
+    navigator.mediaSession.setActionHandler('previoustrack', () => { if (songList && songAt > 0) playSong(songList, songAt - 1); });
+  } catch {}
   function play(v) {
-    const vid = $('#guestVideo');
+    const vid = $('#guestVideo'); songList = null; vid.removeAttribute('poster');
     vid.src = `/guest/stream/${v.id}`; $('#guestNow').textContent = v.title;
     $('#guestPlayer').classList.remove('hidden'); $('#guestMain').classList.add('hidden');
     vid.play().catch(() => {});

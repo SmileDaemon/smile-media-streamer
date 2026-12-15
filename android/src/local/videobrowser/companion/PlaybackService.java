@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -30,6 +31,24 @@ public class PlaybackService extends Service {
 
     private MediaSession session;
     private boolean foreground;
+    private JSONObject last;
+
+    // a song's cover (MainActivity.loadArt fetches it): shown while the state's artwork is this address
+    private static String artUrl;
+    private static Bitmap artBmp;
+
+    static boolean hasArt(String url) { return artBmp != null && url.equals(artUrl); }
+
+    static void art(String url, Bitmap b) {
+        artUrl = url;
+        artBmp = b;
+        if (instance != null && instance.last != null && url.equals(instance.last.optString("artwork"))) instance.apply(instance.last);
+    }
+
+    private static Bitmap artFor(JSONObject s) {
+        String u = s.optString("artwork", "");
+        return !u.isEmpty() && u.equals(artUrl) ? artBmp : null;
+    }
 
     static void update(Context ctx, JSONObject s) {
         if ("closed".equals(s.optString("state"))) { stop(ctx); return; }
@@ -92,14 +111,18 @@ public class PlaybackService extends Service {
     private long lastState;
 
     void apply(JSONObject s) {
+        last = s;
         boolean playing = "playing".equals(s.optString("state"));
         boolean hasPrev = s.optBoolean("hasPrev"), hasNext = s.optBoolean("hasNext");
-        session.setMetadata(new MediaMetadata.Builder()
+        String album = s.optString("album", ""); // music: the song's album; a video: the app's name
+        MediaMetadata.Builder meta = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, s.optString("title"))
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, s.optString("subtitle"))
-                .putString(MediaMetadata.METADATA_KEY_ALBUM, getString(R.string.app_name))
-                .putLong(MediaMetadata.METADATA_KEY_DURATION, s.optLong("duration"))
-                .build());
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, album.isEmpty() ? getString(R.string.app_name) : album)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, s.optLong("duration"));
+        Bitmap art = artFor(s);
+        if (art != null) meta.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art).putBitmap(MediaMetadata.METADATA_KEY_ART, art);
+        session.setMetadata(meta.build());
         long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
                 | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_FAST_FORWARD | PlaybackState.ACTION_REWIND | PlaybackState.ACTION_STOP;
         if (hasPrev) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
@@ -136,6 +159,8 @@ public class PlaybackService extends Service {
                 .addAction(playing ? action(android.R.drawable.ic_media_pause, "Pause", "pause") : action(android.R.drawable.ic_media_play, "Play", "play"))
                 .addAction(action(android.R.drawable.ic_media_next, "Next", "next"))
                 .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2));
+        Bitmap art = artFor(s);
+        if (art != null) b.setLargeIcon(art);
         return b.build();
     }
 

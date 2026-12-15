@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https:; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Smile Media Streamer</title>
+<meta name="description" content="Watch your Smile Media Streamer library on an iPhone or iPad, without an app. Pair it with your PC first.">
+<meta name="theme-color" content="#0b0c10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Smile Media">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="../assets/img/icon-192.png">
+<link rel="apple-touch-icon" href="../assets/img/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="main" class="app" aria-live="polite">
+  <header class="app-head"><img src="../assets/img/logo-64.png" alt="" width="40" height="40"><h1>Smile Media Streamer</h1></header>
+
+  <!-- not paired: how to pair -->
+  <section id="unpaired" hidden>
+    <h2>Pair with your PC</h2>
+    <p>This web app opens your own library from the Smile Media Streamer desktop app on your PC. It does nothing until it's paired with it.</p>
+    <ol class="steps">
+      <li>On the PC, open Smile Media Streamer and go to <b>⚙ Settings → Your account → Pair the iPhone web app</b>.</li>
+      <li>Scan the QR code with this iPhone's Camera.</li>
+      <li>Add this page to your Home Screen when asked, and open it from there.</li>
+    </ol>
+    <p class="muted">Your phone needs to be on the same home network as the PC, or have <a href="https://tailscale.com/download/ios" rel="noopener">Tailscale</a> on it to watch from anywhere.</p>
+    <details class="paste">
+      <summary>Got the pairing link another way?</summary>
+      <form id="pasteForm" class="row"><input id="pasteLink" type="url" placeholder="Paste the pairing link" aria-label="Pairing link" autocomplete="off"><button class="btn" type="submit">Pair</button></form>
+    </details>
+    <p class="muted small"><a href="../">About Smile Media Streamer</a></p>
+  </section>
+
+  <!-- paired in Safari: add to the Home Screen first -->
+  <section id="install" hidden>
+    <h2>Add it to your Home Screen</h2>
+    <p>To finish pairing with <b class="pc-name"></b>, add this page to your Home Screen and open it from there. It then works like an app: full screen, and it stays signed in.</p>
+    <ol class="steps">
+      <li>Tap <b>Share</b> <span aria-hidden="true" class="ico">⬆︎</span> in Safari's toolbar.</li>
+      <li>Tap <b>Add to Home Screen</b> (scroll down if you don't see it), then <b>Add</b>.</li>
+      <li>Open <b>Smile Media</b> from your Home Screen <b>within 10 minutes</b>.</li>
+    </ol>
+    <p class="muted small">Took too long? Make a new QR code on the PC.</p>
+    <button id="useSafari" class="btn ghost" type="button">Use it in Safari instead</button>
+  </section>
+
+  <!-- paired: open the library -->
+  <section id="paired" hidden>
+    <h2 class="pc-name"></h2>
+    <p id="status" class="muted">Finding your PC…</p>
+    <div id="addresses" class="addresses"></div>
+    <p class="muted small" id="hint"></p>
+    <button id="forget" class="btn ghost small" type="button">Forget this PC</button>
+  </section>
+
+  <noscript><p>This web app needs JavaScript.</p></noscript>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

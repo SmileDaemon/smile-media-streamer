@@ -137,6 +137,7 @@ public class MainActivity extends Activity {
     private String server;               // e.g. https://my-pc.tailnet.ts.net/
     private volatile String pageOrigin;  // origin of the page currently shown, for the bridge's check
     private volatile boolean playing;
+    private volatile boolean music;      // what plays is music (music.js): no mini player, it plays on with the screen off
     private boolean updateChecked;
     private long updateDownload = -1;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -210,7 +211,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onUserLeaveHint() { // Home / recent apps while a video plays: keep it on screen in a small window
         super.onUserLeaveHint();
-        if (playing && customView == null && Build.VERSION.SDK_INT >= 26 && Build.VERSION.SDK_INT < 31) {
+        if (playing && !music && customView == null && Build.VERSION.SDK_INT >= 26 && Build.VERSION.SDK_INT < 31) {
             try { enterPictureInPictureMode(pipParams(false)); } catch (Exception ignored) {}
         }
     }
@@ -222,7 +223,7 @@ public class MainActivity extends Activity {
     }
 
     private void updatePip() {
-        if (Build.VERSION.SDK_INT >= 31) try { setPictureInPictureParams(pipParams(playing)); } catch (Exception ignored) {}
+        if (Build.VERSION.SDK_INT >= 31) try { setPictureInPictureParams(pipParams(playing && !music)); } catch (Exception ignored) {} // music has no picture: it plays on in the background
     }
 
     @Override
@@ -596,6 +597,7 @@ public class MainActivity extends Activity {
             if (data != null && web != null) {
                 try {
                     String r = new JSONObject().put("id", data.getStringExtra("id")).put("t", data.getDoubleExtra("t", 0))
+                            .put("d", data.getDoubleExtra("d", 0)).put("cluster", data.getBooleanExtra("cluster", false)) // a cluster video: id is its key
                             .put("ended", data.getBooleanExtra("ended", false)).put("error", data.getStringExtra("error")).toString();
                     web.evaluateJavascript("window.__androidNativeDone && window.__androidNativeDone(" + r + ")", null);
                 } catch (Exception ignored) {}
@@ -864,7 +866,8 @@ public class MainActivity extends Activity {
             if (!trusted()) return "{}";
             try {
                 return new JSONObject().put("version", versionName()).put("versionCode", versionCode()).put("server", server)
-                        .put("tailscale", hasTailscale()).put("android", Build.VERSION.RELEASE).put("tv", isTv()).toString();
+                        .put("tailscale", hasTailscale()).put("android", Build.VERSION.RELEASE).put("tv", isTv())
+                        .put("nativeCluster", true).toString(); // playNative takes { cluster } (a cluster video); older apps don't
             } catch (Exception e) { return "{}"; }
         }
 
@@ -957,14 +960,20 @@ public class MainActivity extends Activity {
                 try {
                     JSONObject o = new JSONObject(json);
                     String id = o.optString("id");
-                    if (!id.matches("[a-f0-9]{16}")) return;
-                    // a video on another PC (peers.js): played as it is, through this PC (no adaptive stream for those)
+                    // a video in the cluster (cluster.js): its key as the page put it in /clusterstream/<key>, i.e.
+                    // encodeURIComponent's characters only (no / ? #), within the PC's 300-character limit
+                    String cluster = o.optString("cluster");
+                    boolean fromCluster = cluster.length() > 0 && cluster.length() <= 300 && cluster.matches("[A-Za-z0-9%._~!*'()-]+")
+                            && !cluster.matches("\\.+"); // not "." or "..", which would make clusterstream/.. another path on the PC
+                    if (fromCluster) id = cluster;
+                    else if (!id.matches("[a-f0-9]{16}")) return;
+                    // a video on another PC (peers.js) or in the cluster: played as it is, through this PC (no adaptive stream for those)
                     String peer = o.optString("peer");
-                    boolean fromPeer = peer.matches("[a-f0-9]{1,32}");
-                    boolean hls = !fromPeer && o.optBoolean("hls");
-                    String original = server + (fromPeer ? "peerstream/" + peer + "/" + id : "stream/" + id);
+                    boolean fromPeer = !fromCluster && peer.matches("[a-f0-9]{1,32}");
+                    boolean hls = !fromPeer && !fromCluster && o.optBoolean("hls");
+                    String original = server + (fromCluster ? "clusterstream/" + cluster : fromPeer ? "peerstream/" + peer + "/" + id : "stream/" + id);
                     Intent i = new Intent(MainActivity.this, NativePlayerActivity.class)
-                            .putExtra("id", id).putExtra("title", o.optString("title")).putExtra("start", o.optDouble("start", 0))
+                            .putExtra("id", id).putExtra("cluster", fromCluster).putExtra("title", o.optString("title")).putExtra("start", o.optDouble("start", 0))
                             .putExtra("url", hls ? server + "api/hls/" + id + "/master.m3u8" : original) // adaptive quality away from home
                             .putExtra("streamUrl", original).putExtra("hls", hls).putExtra("audioCount", o.optInt("audioCount", 0))
                             .putExtra("cookie", CookieManager.getInstance().getCookie(server));
@@ -994,7 +1003,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean systemDark() { return MainActivity.this.systemDark(); }
 
-        /** { state: playing|paused|closed, title, subtitle, position, duration (ms), hasPrev, hasNext } */
+        /** { state: playing|paused|closed, title, subtitle, position, duration (ms), hasPrev, hasNext }; music.js adds
+         *  kind: 'music', album and artwork (the PC's /api/music/cover/<album> address) */
         @JavascriptInterface
         public void playerState(final String json) {
             if (!trusted()) return;
@@ -1002,9 +1012,15 @@ public class MainActivity extends Activity {
                 try {
                     JSONObject s = new JSONObject(json);
                     playing = "playing".equals(s.optString("state"));
+                    music = "music".equals(s.optString("kind"));
                     if (playing) askForNotifications();
                     updatePip();
+                    // the cover is fetched with the sign-in cookie, so only from this PC's own cover address
+                    String art = s.optString("artwork", "");
+                    if (server == null || !art.startsWith(server + "api/music/cover/")) art = "";
+                    s.put("artwork", art);
                     PlaybackService.update(MainActivity.this, s);
+                    if (!art.isEmpty()) loadArt(art);
                 } catch (Exception ignored) {}
             });
         }
@@ -1014,6 +1030,52 @@ public class MainActivity extends Activity {
     void media(String command) {
         if (web == null) return;
         web.evaluateJavascript("window.__androidMedia && window.__androidMedia(" + JSONObject.quote(command) + ")", null);
+    }
+
+    // ------------------------------------------------------------------ a song's cover on the lock screen / notification
+    private String artLoading, artFailed;
+
+    /** Fetches a music cover (playerState checked it's this PC's own cover address) for PlaybackService, once per address. */
+    private void loadArt(final String url) {
+        if (url.equals(artLoading) || url.equals(artFailed) || PlaybackService.hasArt(url)) return;
+        artLoading = url;
+        final String cookie = CookieManager.getInstance().getCookie(server);
+        new Thread(() -> {
+            Bitmap bmp = null;
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(url).openConnection();
+                c.setInstanceFollowRedirects(false); // the sign-in cookie goes to this address only
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(15000);
+                if (cookie != null) c.setRequestProperty("Cookie", cookie);
+                if (c.getResponseCode() == 200) {
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    try (InputStream in = c.getInputStream()) {
+                        byte[] buf = new byte[16384];
+                        for (int n; (n = in.read(buf)) > 0; ) { out.write(buf, 0, n); if (out.size() > (8 << 20)) throw new Exception("too big"); }
+                    }
+                    byte[] data = out.toByteArray();
+                    android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                    o.inJustDecodeBounds = true;
+                    android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, o);
+                    int sample = 1;
+                    while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= 512) sample *= 2;
+                    o = new android.graphics.BitmapFactory.Options();
+                    o.inSampleSize = sample;
+                    o.inPreferredConfig = Bitmap.Config.RGB_565; // covers are JPEG: no see-through parts, half the memory
+                    bmp = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, o);
+                    int side = bmp == null ? 0 : Math.max(bmp.getWidth(), bmp.getHeight());
+                    if (side > 512) bmp = Bitmap.createScaledBitmap(bmp, bmp.getWidth() * 512 / side, bmp.getHeight() * 512 / side, true);
+                }
+            } catch (Exception ignored) {
+            } finally { if (c != null) c.disconnect(); }
+            final Bitmap art = bmp;
+            ui.post(() -> {
+                if (url.equals(artLoading)) artLoading = null;
+                if (art != null) PlaybackService.art(url, art); else artFailed = url;
+            });
+        }).start();
     }
 
     private void askForNotifications() {

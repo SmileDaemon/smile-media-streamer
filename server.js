@@ -217,6 +217,10 @@ function validateUsername(u) {
 }
 
 const sessions = new Map(); // token -> { user, expires }
+// iPhone web app pairings (/api/webapp/pair, /api/webapp/redeem): sha256 of the one-time secret -> { user, expires }
+const webappPairs = new Map();
+const dropWebappPairs = user => { for (const [k, v] of webappPairs) if (v.user === user) webappPairs.delete(k); }; // with its sign-outs
+const webappKey = secret => (typeof secret === 'string' && /^[A-Za-z0-9_-]{43}$/.test(secret) ? crypto.createHash('sha256').update(secret).digest('hex') : null);
 function createSession(user, req) {
   const token = crypto.randomBytes(32).toString('hex');
   sessions.set(token, { user, expires: Date.now() + SESSION_MS, lastActive: Date.now(), adultUnlocked: false,
@@ -657,7 +661,7 @@ async function handle(req, res) {
   }
 
   // Static UI
-  if (method === 'GET' && !/^\/(api|stream|transcode|thumb|subs|poster|download|cast|avatar|storyboard|guest|peer|peerstream|peerthumb)\//.test(p)) {
+  if (method === 'GET' && !/^\/(api|stream|transcode|thumb|subs|poster|download|cast|avatar|storyboard|guest|peer|peerstream|peerthumb|clusterstream|clusterthumb)\//.test(p)) {
     const rel = p === '/' ? 'index.html' : p.slice(1);
     const file = path.join(PUBLIC, path.normalize(rel));
     if (!file.startsWith(PUBLIC + path.sep)) return send(res, 403, 'Forbidden');
@@ -733,6 +737,21 @@ async function handle(req, res) {
     const f = recordFailure(username, ip);
     if (f.lockedUntil) return send(res, 423, { error: `Too many wrong attempts. Account locked.`, lockedUntil: f.lockedUntil });
     return send(res, 401, { error: 'Wrong username or password.', remaining: f.remaining });
+  }
+  // iPhone web app pairing (public/webapp.js, docs/app/): the phone arrives at this PC's page with the one-time secret
+  // from the QR code in the address fragment and trades it for an ordinary sign-in of the account that made the QR.
+  // One use, 10 minutes. Two-step sign-in is asked for as with a password (the same /api/login/2fa ticket).
+  if (p === '/api/webapp/redeem' && method === 'POST') {
+    const ip = clientIp(req), ipLock = lockInfo('ips', ip);
+    if (ipLock) return send(res, 429, { error: 'Too many failed attempts from this device. Try again later.', lockedUntil: ipLock });
+    const { secret } = await readJson(req).catch(() => ({}));
+    const key = webappKey(secret), pr = key && webappPairs.get(key);
+    if (key) webappPairs.delete(key); // one use, whatever happens next
+    if (!pr || pr.expires < Date.now() || !users[pr.user]) return send(res, 401, { error: 'This pairing code has expired or was already used. Make a new one on the PC: Settings → Your account → Pair the iPhone web app.' });
+    const acctLock = lockInfo('accounts', pr.user);
+    if (acctLock) return send(res, 423, { error: 'This account is temporarily locked after too many wrong attempts.', lockedUntil: acctLock });
+    if (needsTotp(pr.user, req)) return send(res, 200, { needsCode: true, ticket: newTotpTicket(pr.user, ip) });
+    return finishSignin(req, res, pr.user, 'iPhone web app pairing');
   }
   if (p === '/api/logout' && method === 'POST') {
     const s = getSession(req); if (s) sessions.delete(s.token);
@@ -854,7 +873,27 @@ async function handle(req, res) {
   if (await discovery.handle(req, res, { url, p, method, session })) return;     // lib/discovery.js
   if (await announcements.handle(req, res, { url, p, method, session })) return; // lib/announce.js
   if (p === '/api/builtin-keys' && method === 'GET') return isAdmin(session.user) ? send(res, 200, require('./lib/builtin-keys').status(config)) : send(res, 403, { error: 'Only an admin can see that.' }); // names only
+  // always-on server mode (electron/servermode.js, set up by the desktop app): admins, and only from this PC's own window
+  if (p === '/api/server-mode' && (method === 'GET' || method === 'POST')) {
+    if (!serverModeHook) return send(res, 200, { available: false });
+    // the background copy (nobody signed in to Windows): admins on any device see that it runs, and can stop it
+    if (serverModeHook.background) {
+      if (!isAdmin(session.user)) return send(res, 200, { available: false });
+      if (method === 'GET') return send(res, 200, await serverModeHook.status());
+      const b = await readJson(req).catch(() => ({}));
+      if (b?.on !== false) return send(res, 400, { error: 'Turning it on is done in the app on that PC.' });
+      return send(res, 200, await serverModeHook.stop());
+    }
+    if (!isAdmin(session.user) || !isThisPC(req)) return send(res, 403, { error: 'Only an admin, on this PC, can change that.' });
+    if (method === 'GET') return send(res, 200, await serverModeHook.status());
+    const b = await readJson(req).catch(() => ({}));
+    if (typeof b?.on !== 'boolean') return send(res, 400, { error: 'on must be true or false' });
+    return send(res, 200, await serverModeHook.set(b.on));
+  }
+  // info lookups left today, this PC's and the linked PCs' (lib/peerlookups.js spreads them): numbers and PC names, never keys
+  if (p === '/api/lookups/budget' && method === 'GET') { if (!isAdmin(session.user)) return send(res, 403, { error: 'Only an admin can see that.' }); const kl = require('./lib/builtin-keys'); return send(res, 200, { keys: kl.status(config), budget: kl.budget() }); }
   if (await books.handle(req, res, { url, p, method, session })) return; // lib/books.js
+  if (await music.handle(req, res, { url, p, method, session })) return; // lib/music.js (after family.handle: kids' screen time gates its songs)
   if (await encoderExtras.handle(req, res, { url, p, method, session })) return; // lib/encoder-extras.js
   if (await importer.handle(req, res, { url, p, method, session })) return;      // lib/importer.js: import, inbox, hidden library
   if (await reader.handle(req, res, { url, p, method, session })) return;        // lib/suwayomi.js: the reader (/api/repos/reader/…)
@@ -1099,6 +1138,7 @@ async function handle(req, res) {
     const err = validatePassword(next); if (err) return send(res, 400, { error: err });
     Object.assign(users[session.user], await hashPassword(next)); save('users.json', users);
     for (const [t, s] of sessions) if (s.user === session.user && t !== session.token) sessions.delete(t); // sign out other devices
+    dropWebappPairs(session.user); // and iPhone web app pairings not used yet
     return send(res, 200, { ok: true });
   }
   if (p === '/api/users' && method === 'GET') {
@@ -1146,7 +1186,7 @@ async function handle(req, res) {
     }
     if (body.reset2fa) { delete u.totp; delete u.totpPending; } // admin: they lost their phone
     if (body.password && cloudLogin.on() && (u.cloud || u.invite)) return send(res, 400, { error: 'They sign in through the login server: Forgot password on the sign-in screen sets a new one.' });
-    if (body.password) { const e = validatePassword(body.password); if (e) return send(res, 400, { error: e }); Object.assign(u, await hashPassword(body.password)); for (const [t, x] of sessions) if (x.user === m[1]) sessions.delete(t); }
+    if (body.password) { const e = validatePassword(body.password); if (e) return send(res, 400, { error: e }); Object.assign(u, await hashPassword(body.password)); for (const [t, x] of sessions) if (x.user === m[1]) sessions.delete(t); dropWebappPairs(m[1]); }
     save('users.json', users);
     return send(res, 200, { ok: true });
   }
@@ -1154,9 +1194,10 @@ async function handle(req, res) {
     if (m[1] === session.user) return send(res, 400, { error: "You can't delete your own account." });
     delete userdata[m[1]]; save('userdata.json', userdata);
     delete users[m[1]]; save('users.json', users);
-    delete signins[m[1]]; save('signins.json', signins); family.onUserDeleted(m[1]);
+    delete signins[m[1]]; save('signins.json', signins); family.onUserDeleted(m[1]); music.onUserDeleted(m[1]);
     for (const ext of ['png', 'jpg']) fs.rm(path.join(AVATARS, `${m[1]}.${ext}`), { force: true }, () => {});
     for (const [t, s] of sessions) if (s.user === m[1]) sessions.delete(t);
+    dropWebappPairs(m[1]);
     return send(res, 200, { ok: true });
   }
   if ((m = /^\/api\/users\/([a-z0-9_.-]+)\/unlock$/.exec(p)) && method === 'POST') {
@@ -1219,9 +1260,25 @@ async function handle(req, res) {
     return send(res, 200, { signins: signins[session.user] || [], devices, thisPC: isThisPC(req),
       totp: { enabled: !!u.totp?.enabled, recoveryLeft: u.totp?.recovery?.length || 0 }, avatar: u.avatar || null, hasSwitchPin: !!u.switchPin });
   }
+  // A one-time pairing for the iPhone web app (docs/app/), made by a signed-in grown-up for their own account. Only
+  // a hash of the secret is kept; it lives 10 minutes in memory. Kids can't make one (a grown-up pairs their phone).
+  if (p === '/api/webapp/pair' && method === 'POST') {
+    if (roleOf(session.user) === 'kid' || session.user === 'guest' || !users[session.user]) return send(res, 403, { error: 'Ask a grown-up to pair this phone.' });
+    const now = Date.now();
+    for (const [k, v] of webappPairs) if (v.expires < now) webappPairs.delete(k);
+    const net = await networkInfo();
+    const addresses = net.urls.filter(u => /^https?:\/\//.test(u.url)).map(u => ({ label: u.label, url: new URL(u.url).origin }));
+    if (process.env.SVV_TEST_WEBAPP_ADDRESS) addresses.push({ label: 'Test', url: new URL(process.env.SVV_TEST_WEBAPP_ADDRESS).origin }); // tests only: no network listener needed
+    if (!addresses.length) return send(res, 400, { error: 'Other devices can’t reach this PC yet. An admin turns that on in Settings → Other devices.' });
+    const secret = crypto.randomBytes(32).toString('base64url');
+    dropWebappPairs(session.user); // every request gives a new QR code, and the earlier ones stop working: only the newest works
+    webappPairs.set(webappKey(secret), { user: session.user, expires: now + 10 * 60000 });
+    return send(res, 200, { secret, name: String(config.peer?.name || os.hostname()).slice(0, 60), addresses, expires: now + 10 * 60000 });
+  }
   if (p === '/api/sessions/others' && method === 'POST') {
     let n = 0;
     for (const [t, x] of sessions) if (x.user === session.user && t !== session.token) { sessions.delete(t); n++; }
+    dropWebappPairs(session.user); // iPhone web app pairings not used yet
     return send(res, 200, { signedOut: n });
   }
   if ((p === '/api/2fa/setup' || p === '/api/2fa/disable' || p === '/api/2fa/recovery' || p === '/api/account/switch-pin') && method === 'POST') {
@@ -2209,6 +2266,10 @@ const trakt = require('./lib/trakt').createTrakt(extrasCtx);
 const books = require('./lib/books').createBooks({ ...extrasCtx, streamFile, roleOf,
   bookVisible: (session, category) => visibility(session, { id: '\u0000book', autoCategory: category, parsed: {}, name: '', root: '', folder: '' }) });
 extrasCtx.books = books; // lib/importer.js asks which books are Adult
+// 🎵 Music (lib/music.js): folders an admin picks. Restricted accounts follow their limits through visibility() (the
+// general section); kids see it unless an admin hid an album or artist; guests only through a music-playlist pass.
+const music = require('./lib/music').createMusic({ ...extrasCtx, streamFile, roleOf, load,
+  musicVisible: session => visibility(session, { id: '\u0000music', autoCategory: 'none', parsed: {}, name: '', root: '', folder: '' }) });
 const peers = require('./lib/peers').createPeers({ ...extrasCtx, streamFile, THUMBS, VIDEO_TYPES, networkInfo, isLocalNetwork, clientIp, roleOf, videoId, books,
   // Videos shared by another PC follow this PC's own rules (age gate, Adult lock / PIN, hide Adult), through visibility().
   peerVisibility: (session, category) => visibility(session, { id: '\u0000peer', autoCategory: category, parsed: {}, name: '', root: '', folder: '' }),
@@ -2231,7 +2292,7 @@ const cloudLogin = require('./lib/cloudlogin').createCloudLogin({ users, config,
   hashPassword, verifyPassword, kdfSlot, finishSignin, needsTotp, newTotpTicket, logSignin, recordFailure, lockInfo, isAdmin,
   validateUsername, validatePassword, sessions, getSession });
 const family = require('./lib/family').createFamily({ ...extrasCtx, load, verifyPassword, recordFailure, lockInfo, clientIp, ratingOf, ratingsLib,
-  streamFile, VIDEO_TYPES, THUMBS });
+  streamFile, VIDEO_TYPES, THUMBS, music }); // music: guest passes for a music playlist
 // Delete after watching (lib/autodelete.js): hides at once, deletes (Recycle Bin) once nobody else needs the file.
 const autoDelete = require('./lib/autodelete').createAutoDelete({ ...extrasCtx, roleOf, recycle, jobs, transcodes,
   playlistUsersWith: id => family.playlistUsersWith(id) });
@@ -2290,5 +2351,6 @@ function flush() {
 
 // For the desktop app's embedded VLC player: file path by id, and the VLC install.
 const videoPath = id => getVideo(id)?.path || null;
-module.exports = { start, flush, registerExternal, videoPath, getVlc, lockAllSessions, checkUpdate, version: PKG_VERSION };
+let serverModeHook = null; const setServerModeHook = h => { serverModeHook = h; };
+module.exports = { setServerModeHook, start, flush, registerExternal, videoPath, getVlc, lockAllSessions, checkUpdate, version: PKG_VERSION };
 if (require.main === module) start();

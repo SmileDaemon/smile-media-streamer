@@ -243,12 +243,14 @@ public class NativePlayerActivity extends Activity implements SurfaceHolder.Call
 
     private void finishWithPosition() {
         double t = prepared ? (ended ? mp.getDuration() : mp.getCurrentPosition()) / 1000.0 : startMs / 1000.0;
-        setResult(RESULT_OK, new Intent().putExtra("id", videoId).putExtra("t", t).putExtra("ended", ended));
+        double d = prepared ? Math.max(0, mp.getDuration()) / 1000.0 : 0; // a cluster video's position is saved with its length
+        setResult(RESULT_OK, new Intent().putExtra("id", videoId).putExtra("t", t).putExtra("d", d).putExtra("ended", ended)
+                .putExtra("cluster", getIntent().getBooleanExtra("cluster", false)));
         finish();
     }
     private void fail(String msg) {
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
-        setResult(RESULT_CANCELED, new Intent().putExtra("id", videoId).putExtra("error", msg));
+        setResult(RESULT_CANCELED, new Intent().putExtra("id", videoId).putExtra("error", msg).putExtra("cluster", getIntent().getBooleanExtra("cluster", false)));
         finish();
     }
 

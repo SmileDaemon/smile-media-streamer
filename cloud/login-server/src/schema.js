@@ -54,6 +54,14 @@ export const SCHEMA = [
     value TEXT NOT NULL,
     updated INTEGER NOT NULL
   )`,
+  // signed in on the website (docs/account.html, routes under /web/): only a hash of each token, about an hour each
+  `CREATE TABLE IF NOT EXISTS web_sessions (
+    token_hash TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    expires INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS web_sessions_account ON web_sessions (account_id)`,
   // local testing only (DEV_OUTBOX=1 in .dev.vars): emails are kept here instead of being sent
   `CREATE TABLE IF NOT EXISTS dev_outbox (
     at INTEGER NOT NULL,

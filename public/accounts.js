@@ -23,7 +23,12 @@ const accounts = (() => {
   const when = t => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   function device(ua) {
     ua = ua || '';
-    const app = /SmileMediaStreamer|SmileVideoViewer|Electron/i.test(ua) ? 'Desktop app' : /; wv\)/.test(ua) ? 'Android app' : null;
+    // the phone apps first: their user agents (SmileVideoViewerIOS/…, SmileVideoViewerAndroid/…) also contain "SmileVideoViewer"
+    if (/SmileVideoViewerIOS/.test(ua)) return /iPad/.test(ua) ? 'iPad app' : 'iPhone app';
+    const app = /SmileVideoViewerAndroid|; wv\)/.test(ua) ? 'Android app' : /SmileMediaStreamer|SmileVideoViewer|Electron/i.test(ua) ? 'Desktop app' : null;
+    if (!app && /iPhone|iPad/.test(ua) && /AppleWebKit/.test(ua) && !/Safari\/|CriOS|FxiOS|EdgiOS/.test(ua)) return /iPad/.test(ua) ? 'iPad web app' : 'iPhone web app'; // Home Screen web app (docs/app/)
+    // an iPad's web app says "Macintosh" (iPadOS asks for desktop sites): WebKit, no Safari/, no other browser or app token
+    if (!app && /Macintosh/.test(ua) && /AppleWebKit/.test(ua) && !/Safari\/|Chrome\/|Firefox\/|Electron\/|Edg\//.test(ua)) return 'Web app on iPad/Mac';
     const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
     const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
     return [app || br, os].filter(Boolean).join(' on ') || 'Unknown device';

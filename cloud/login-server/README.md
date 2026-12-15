@@ -7,7 +7,7 @@ they pick) or with **Google**, instead of a password kept on each PC. It runs on
 ## What it keeps, and what it doesn't
 
 - **Kept (in a Cloudflare D1 database):** each account's email address, optional username, Google ID if linked, and a
-  check value for the password. Also short-lived email codes, rate-limit counters, and a key for each PC that uses it.
+  check value for the password. Also short-lived email codes, rate-limit counters, a key for each PC that uses it, and for sign-ins on the website's Account page a hash of a session token that lasts about an hour.
 - **Never sent here:** passwords. The PC stretches the password with scrypt first, and this server stores only a keyed
   hash of that (keyed with the `PEPPER` secret), so even a copy of the database doesn't reveal or test passwords.
 - **Never kept here:** anything about anyone's library, watch history, profiles, roles or kids. Who may use which PC is
@@ -127,6 +127,34 @@ Open your address in a browser. It should show something like
   but it's never published with the source (`*.local.json` is git-ignored). Without it, the app signs in the old way
   until an admin sets a login server in Settings.
 
+## The website's Account page
+
+The website (`docs/account.html`, on GitHub Pages) lets people sign in to their account in a browser: sign in with email
+or username and password or with Google, create an account and confirm the email code, Forgot password, and once
+signed in change the username or password, link or unlink Google, delete the account, and sign out.
+
+- **Turning it on:** put the login server's address in `docs/account.html` in two places, the `login-server` meta and
+  the `connect-src` of its Content-Security-Policy. Until then the page says accounts can't be managed there yet.
+  Nothing else to set up: no new secrets, and Google uses the same `/google/callback` address as before.
+- **Routes:** `POST /web/*` (`webRoute` in `src/index.js`). The PC routes are unchanged.
+  - Only the website's origin, `https://smiledaemon.github.io`, gets in (CORS; anything else gets 404). With
+    `DEV_OUTBOX=1` (local testing) `http://localhost` and `http://127.0.0.1` on any port are let in too.
+  - Rate limits and lockouts count per IP address (`cf-connecting-ip`) where the PC routes count per PC: 600
+    requests an hour, 60 wrong passwords an hour, plus the same per-account lockout (10 wrong passwords, 15 minutes).
+  - The page stretches the password itself with exactly the same scrypt settings as the app (a copy of
+    `@noble/hashes` in `docs/assets/vendor/noble-hashes`, MIT), so one password check works on PCs and the website.
+  - Signing in gives a random session token for an hour (`web_sessions` keeps only its hash). The page keeps it in
+    the tab's sessionStorage and sends it as `authorization: Bearer <token>`; no cookies. Sign out, a new password, a
+    password reset, unlinking Google and deleting the account end it (a change made on the page keeps that page's own
+    sign-in).
+  - Every change (username, password, link or unlink Google, delete) needs the password again, or a code emailed with
+    `/web/code`, like `/account/update` and `/account/delete` for PCs. The account is always the signed-in one.
+  - "Continue with Google" from the page returns only to exactly `https://smiledaemon.github.io/smile-media-streamer/account.html`.
+    The flow is tied to a random secret the page keeps (only the browser that started can finish it), and PCs and the
+    page can't collect each other's flows. Linking Google to a signed-in account refuses a Google account that is
+    already another account's.
+  - The server still never learns anything about anyone's library, roles or kids profiles.
+
 ## Changing it later
 
 - After editing `src/`, run `npx wrangler deploy` again (the database, secrets and address stay).
@@ -144,6 +172,10 @@ Nothing here touches the real login server or sends real emails.
   In the Claude app this is the launch configuration **login-server-dev**.
 - `node test/run.js` tests the login server itself (with it running), and `npm run test:gmail` the Gmail sending
   (with a stand-in for Google; no email is sent).
+- `node test/web.js` tests the website's `/web/*` routes (with it running; not at the same time as `test/run.js`,
+  as both use port 8799 for the stand-in Google). To try `docs/account.html` itself, serve `docs/` on
+  `http://localhost:<port>` with the page's `login-server` meta and `connect-src` set to `http://127.0.0.1:8787`
+  (or open it with `?server=http://127.0.0.1:8787` and that address in `connect-src`).
 - `node ..\..\tools\test-cloudlogin.js` tests the app against it end to end. It also needs a throwaway app server with
   an empty data folder on port 8441: the launch configuration **login-app-test**.
 

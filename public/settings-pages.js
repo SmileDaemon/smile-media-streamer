@@ -17,11 +17,12 @@ const settingsPages = (() => {
     ['Trakt & Letterboxd', '🎞', 'Trakt & Letterboxd'],
     ['Library', '📁', 'Library folders', 'Library & import', 'Library tools', 'Automatic tags', 'Library health'],
     ['Books', '📚', 'Books'],
+    ['Music', '🎵', 'Music'], // music.js
     ['Repositories', '📦', 'Repositories'],
     ['Movie & show info', '🎬', 'Movie & show info', 'Subtitles (OpenSubtitles)'],
     ['Tools', '🛠', 'Tools', 'Intros, subtitle search and captures', 'Overnight conversions'],
     ['Users & guests', '👥', 'Users', 'Guest passes'],
-    ['Other devices', '📡', 'Other devices', 'Other PCs', 'Libraries on other PCs', 'Streaming on mobile data'],
+    ['Other devices', '📡', 'Other devices', 'Other PCs', 'Cluster', 'Libraries on other PCs', 'Streaming on mobile data'],
     ['Backup & restore', '💾', 'Backup & restore', 'Scheduled backups'],
     ['Updates & logs', '⬆', 'Updates', 'Logs'],
   ];

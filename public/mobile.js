@@ -5,6 +5,14 @@
   const coarse = matchMedia('(pointer: coarse)').matches;
   const app = window.android && typeof window.android.info === 'function' ? window.android : null;
 
+  // ---- iPhone and iPad in Safari or the Home Screen web app (docs/app/): no zooming in when a text field gets the
+  // focus, like the iOS app (Bridge.swift adds the same). iOS still lets you pinch-zoom; on Android it wouldn't, so
+  // it's iOS only. Its user agent may lack "Safari/" (the Home Screen web app), so this looks for iPhone/iPad. ----
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+    const vp = document.querySelector('meta[name=viewport]');
+    if (vp && !/maximum-scale/.test(vp.content)) vp.content += ', maximum-scale=1';
+  }
+
   // ---- seek-bar previews while the finger drags (there's no hover on a touch screen) ----
   if (coarse && typeof showPreview === 'function') {
     const frac = (e, elx) => { const r = elx.getBoundingClientRect(); return { f: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), r }; };
@@ -382,5 +390,20 @@
     const ce = connectEvents;
     connectEvents = function () { ce.apply(this, arguments); attach(); };
     attach();
+  }
+
+  // ---- 🎵 music (music.js): the back button (and the iPhone's edge swipe) closes the ⋯ menu and the Now playing page
+  // first, then goes from an album, artist, genre or playlist page back to the music library. The lock screen and
+  // headphone buttons are in music.js (window.android.playerState with kind 'music'). Music isn't offered on TV. ----
+  if (app && typeof MU !== 'undefined') {
+    const back = window.__androidBack;
+    window.__androidBack = () => {
+      const quiet = !document.querySelector('dialog[open]') && $('#player').classList.contains('hidden') && !(typeof UM !== 'undefined' && UM.open);
+      const menu = document.querySelector('.mu-menu');
+      if (menu) { menu.remove(); return true; }
+      if (quiet && MP.open) { muOpenQueue(false); return true; }
+      if (quiet && state.view === 'music' && MU.page && !$('#sidebar').classList.contains('open')) { muGo(null); return true; }
+      return back ? back() : false;
+    };
   }
 })();

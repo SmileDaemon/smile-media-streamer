@@ -249,6 +249,7 @@
       el('h4', { text: 'Share this library with another PC' }),
       el('div', { class: 'small' }, 'For PCs without their own choice, share: ', shareChecks(info.share, saveDefaults)),
       el('p', { class: 'muted small', text: 'Copies: they can save a copy of a video. Adult and hidden videos are only shared if you tick them, and Adult ones still follow the other PC’s Adult lock and age rules.' }),
+      el('p', { class: 'muted small', text: '🏠 Home videos (no match on TMDB, MyAnimeList or the Adult source) stay on this PC. A video is shared once it has a match, e.g. after “Wrong match?”.' }),
       el('div', { class: 'peer-ways' },
         el('div', { class: 'peer-way' }, el('h4', { text: 'Make a code' }),
           el('p', { class: 'muted small', text: 'Give it to someone on the other PC. Making it is the approval, so choose what it shares:' }),
@@ -271,9 +272,10 @@
             el('div', {}, el('b', { text: r.fromName }), el('span', { text: ` — says they’re “${r.user}”` }),
               el('span', { class: 'muted small', text: ` · from ${r.ip} · ${new Date(r.created).toLocaleString()}` })),
             r.message ? el('div', { class: 'small', text: `“${r.message}”` }) : null,
+            r.cluster ? el('div', { class: 'small', text: `🖧 Asks to JOIN this PC’s cluster: once approved it is linked with every member of the cluster, not only this PC, and each member shares with it as set there. This PC shares:` }) : null,
             el('div', { class: 'small' }, 'Share: ', shareChecks(opts, o => Object.assign(opts, o))),
             el('div', { class: 'row-btns' },
-              el('button', { class: 'btn small primary', type: 'button', text: 'Approve', onclick: async () => { try { await api(`/api/peers/requests/${r.rid}/approve`, { method: 'POST', body: opts }); toast(`Sharing with ${r.fromName}`); await loadInfo(); drawSettings(); } catch (x) { toast(x.message); } } }),
+              el('button', { class: 'btn small primary', type: 'button', text: r.cluster ? 'Approve: join the cluster' : 'Approve', onclick: async () => { try { await api(`/api/peers/requests/${r.rid}/approve`, { method: 'POST', body: r.cluster ? { ...opts, cluster: true } : opts }); toast(r.cluster ? `${r.fromName} joins the cluster` : `Sharing with ${r.fromName}`); await loadInfo(); drawSettings(); } catch (x) { toast(x.message); } } }),
               el('button', { class: 'btn ghost small', type: 'button', text: 'Decline', onclick: async () => { await api(`/api/peers/requests/${r.rid}/decline`, { method: 'POST', body: {} }); await loadInfo(); drawSettings(); } })));
         }))),
 

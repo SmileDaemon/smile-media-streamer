@@ -106,7 +106,7 @@ function afterSignIn(fn) {
   // ---- in the background (and not playing), Android may freeze the page, so remote commands from the user's other
   // devices wouldn't arrive: leave the remote's device list until the app is opened again ----
   document.addEventListener('visibilitychange', () => {
-    const playingNow = state.current && !isDetails() && !pPaused();
+    const playingNow = (state.current && !isDetails() && !pPaused()) || (typeof muActive === 'function' && muActive() && !muA().paused); // or music (music.js)
     if (document.hidden && !playingNow && events) { events.close(); events = null; }
     else if (!document.hidden && !events && state.user) connectEvents();
   });
@@ -273,19 +273,29 @@ function afterSignIn(fn) {
       try { const x = await api(`/api/videos/${v.id}/extras`); if (state.current?.id === v.id && (x.audio || []).length > 1) dNative.classList.remove('hidden'); } catch {}
     }).observe($('#player'), { attributes: true, attributeFilter: ['class'] });
     // back from the phone's player: save where it stopped, show the details again
-    // a video from another PC (peers.js opens it in a pop-up with a plain <video>): offer the phone's own player too
+    // a video from another PC (peers.js opens it in a pop-up with a plain <video>): offer the phone's own player too;
+    // the same for a video in the cluster (cluster.js: /clusterstream/<key>), on app versions that take one (info.nativeCluster)
     new MutationObserver(() => {
       const pv = document.querySelector('#modal[open] video.peer-video');
       if (!pv || pv.dataset.native || state.account?.role === 'kid') return;
       pv.dataset.native = '1';
-      const m = /\/peerstream\/([a-f0-9]{1,32})\/([a-f0-9]{16})$/.exec(new URL(pv.src, location.href).pathname); if (!m) return;
+      const path = new URL(pv.src, location.href).pathname;
+      const m = /\/peerstream\/([a-f0-9]{1,32})\/([a-f0-9]{16})$/.exec(path);
+      const c = info.nativeCluster && /^\/clusterstream\/([^/]{1,300})$/.exec(path); // the key as the page encoded it
+      if (!m && !c) return;
       pv.after(el('button', { class: 'btn small', type: 'button', text: '🎧 Phone player', title: 'Play it in the phone’s own player (more formats, sound tracks)', onclick: () => {
         const t = pv.currentTime || 0; pv.pause();
-        bridge.playNative(JSON.stringify({ id: m[2], peer: m[1], title: $('#modalTitle')?.textContent || '', start: t }));
+        const title = $('#modalTitle')?.textContent || '';
+        bridge.playNative(JSON.stringify(c ? { cluster: c[1], title, start: t } : { id: m[2], peer: m[1], title, start: t }));
         $('#modal').close();
       } }));
     }).observe(document.body, { childList: true, subtree: true });
     window.__androidNativeDone = r => {
+      if (r.cluster) { // a cluster video: r.id is its key as /clusterstream/ had it; ended = watched (the PC drops it past 95%)
+        if (r.error) return toast(r.error);
+        let key; try { key = decodeURIComponent(r.id); } catch { return; }
+        return api('/api/cluster/progress', { method: 'POST', body: { key, t: r.ended && r.d ? r.d : r.t, d: r.d || 0 } }).catch(() => {});
+      }
       const v = state.byId.get(r.id); if (!v) return;
       if (r.error) return toast(r.error);
       const pos = r.ended && v.duration ? v.duration : r.t;

@@ -27,14 +27,27 @@ const family = (() => {
     soon('time', !st.allowedUntil && st.leftSec != null && st.leftSec > 0 && st.leftSec <= 300, `5 minutes of screen time left`);
     soon('bed', !st.allowedUntil && st.bedtimeInSec != null && st.bedtimeInSec <= 300, `Bedtime in ${mins(st.bedtimeInSec)} minutes`);
     soon('extra', st.allowedUntil && st.allowedUntil - Date.now() <= 300000, 'The extra time ends in 5 minutes');
-    if (st.blocked && isPlaying()) { pPause(); timesUp(); }
+    if (st.blocked && (isPlaying() || musicPlaying())) { if (isPlaying()) pPause(); window.musicPause?.(); timesUp(); }
   }
   async function refresh() { if (!isKid()) return showStatus(null); try { showStatus(await api('/api/screentime')); } catch {} }
+  // 🎵 a song playing (music.js) counts like a video playing; a paused one doesn't
+  function musicPlaying() { return !!window.musicPlaying?.(); }
+  async function tick() { F.ticked = Date.now(); try { showStatus(await api('/api/screentime/tick', { method: 'POST', body: {} })); } catch {} }
   setInterval(async () => {
     if (!isKid()) return;
-    const watching = isPlaying() && !(P.mode === 'native' && video.paused);
-    try { showStatus(watching ? await api('/api/screentime/tick', { method: 'POST', body: {} }) : await api('/api/screentime')); } catch {}
+    const watching = (isPlaying() && !(P.mode === 'native' && video.paused)) || musicPlaying();
+    if (watching) return tick();
+    try { showStatus(await api('/api/screentime')); } catch {}
   }, 30000);
+  // music.js calls this as a song plays, so listening is counted even when the timer above is slowed down (a phone
+  // with its screen off keeps playing music)
+  function listening() { if (isKid() && Date.now() - (F.ticked || 0) > 25000) tick(); }
+  // music.js: is the kid out of time (as last heard), and a fresh look when a song is refused
+  const blocked = () => isKid() && !!F.st?.blocked;
+  async function check() {
+    if (!isKid()) return false;
+    try { const st = await api('/api/screentime'); showStatus(st); return !!st.blocked; } catch { return false; }
+  }
   // A kid out of time or past bedtime gets the "time's up" screen instead of the player (otherwise the refused stream
   // would look like a file the browser can't play, and the player would try VLC).
   const _openPlayer = openPlayer;
@@ -53,7 +66,7 @@ const family = (() => {
     modal(st.reason === 'bedtime' ? '🌙 It’s bedtime' : '⏳ Screen time is up',
       el('div', { class: 'stack wide times-up' },
         el('p', { class: 'big-emoji', text: st.reason === 'bedtime' ? '😴' : '🎈' }),
-        el('p', { text: st.reason === 'bedtime' ? `Videos can be watched again from ${st.wake}.` : 'That’s all the videos for today. See you tomorrow!' }),
+        el('p', { text: st.reason === 'bedtime' ? `Videos and music can be played again from ${st.wake}.` : 'That’s all the videos and music for today. See you tomorrow!' }),
         el('details', {}, el('summary', { text: 'Grown-ups: allow more time' }),
           el('form', { class: 'stack', onsubmit: async e => {
             e.preventDefault(); err.textContent = '';
@@ -71,7 +84,7 @@ const family = (() => {
     modal(`Screen time for ${u.name}`, el('div', { class: 'stack wide' },
       el('p', { class: 'muted small', text: `Watched today: ${mins(st.usedSec || 0)} min.` + (st.allowedUntil ? ` Extra time until ${new Date(st.allowedUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.` : '') }),
       el('label', { class: 'field' }, 'Daily allowance', daily),
-      el('div', { class: 'field' }, 'Bedtime (no videos between these times; leave the first empty for none)', el('div', { class: 'row' }, bed, el('span', { class: 'muted', text: 'until' }), wake)),
+      el('div', { class: 'field' }, 'Bedtime (no videos or music between these times; leave the first empty for none)', el('div', { class: 'row' }, bed, el('span', { class: 'muted', text: 'until' }), wake)),
       el('p', { class: 'muted small', text: 'They get a warning 5 minutes before. A parent can allow more time on the spot with an admin’s password or quick-switch PIN.' }), err),
       el('div', { class: 'row-btns' },
         el('button', { class: 'btn primary', type: 'button', text: 'Save', onclick: async () => {
@@ -195,8 +208,10 @@ const family = (() => {
     const label = el('input', { placeholder: 'Who is it for? (e.g. Grandma)', maxlength: 60 });
     const hours = el('select', { class: 'small-select' }, ...[[2, '2 hours'], [6, '6 hours'], [24, '1 day'], [72, '3 days'], [168, '1 week']].map(([v, t]) => el('option', { value: v, text: t, selected: v === 24 })));
     const what = el('select', { class: 'series-input' }, el('option', { value: 'all', text: 'Everything except Adult' }),
-      ...F.lists.filter(l => l.access === 'owner').map(l => el('option', { value: 'playlist:' + l.id, text: 'Playlist: ' + l.name })));
+      ...F.lists.filter(l => l.access === 'owner').map(l => el('option', { value: 'playlist:' + l.id, text: 'Playlist: ' + l.name })),
+      ...(window.musicPassOptions?.() || []).map(o => el('option', o))); // 🎵 music playlists (music.js)
     if (scope?.type === 'video') { what.prepend(el('option', { value: 'video:' + scope.id, text: 'Only: ' + (state.byId.get(scope.id)?.title || 'this video') })); what.value = 'video:' + scope.id; }
+    if (scope?.type === 'music') what.value = 'music:' + scope.id;
     const rating = el('select', { class: 'small-select', title: 'Highest age rating (for Everything)' }, el('option', { value: '', text: 'Any rating' }), ...['G', 'PG', 'PG-13', 'R'].map(x => el('option', { value: x, text: `Up to ${x}` })));
     what.addEventListener('change', () => rating.classList.toggle('hidden', what.value !== 'all'));
     rating.classList.toggle('hidden', what.value !== 'all');
@@ -219,7 +234,7 @@ const family = (() => {
     const draw = u => linkBox.replaceChildren(qrCode(link(u)), el('code', { class: 'guest-link', text: link(u) }),
       el('button', { class: 'btn small', type: 'button', text: 'Copy link', onclick: async () => { try { await navigator.clipboard.writeText(link(u)); toast('Link copied'); } catch { toast('Select the link and copy it'); } } }));
     const body = el('div', { class: 'stack wide' },
-      el('p', {}, el('b', { text: pass.label }), ` can watch ${pass.what.toLowerCase().startsWith('only') ? pass.what.slice(6) : pass.what.toLowerCase()} until ${new Date(pass.expires).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`));
+      el('p', {}, el('b', { text: pass.label }), pass.scope?.type === 'music' ? ` can listen to the playlist “${pass.what.slice(7)}”` : ` can watch ${pass.what.toLowerCase().startsWith('only') ? pass.what.slice(6) : pass.what.toLowerCase()}`, ` until ${new Date(pass.expires).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`));
     if (pick) {
       if (urls.length > 1) body.append(el('select', { class: 'series-input', onchange: e => draw(urls[+e.target.value]) }, ...urls.map((u, i) => el('option', { value: i, text: u.label, selected: u === pick }))));
       body.append(linkBox); draw(pick);
@@ -289,6 +304,7 @@ const family = (() => {
     if (prefs.contrast !== undefined) window.theme?.setContrast(!!prefs.contrast);
   }
   function renderSettings() { guestBox(); if (contrast) contrast.checked = !!(window.theme?.contrast); }
+  window.newGuestPass = newPass; // 🎟 from a music playlist's page (music.js)
 
-  return { onAccount, renderSettings, editScreenTime, showShortcuts };
+  return { onAccount, renderSettings, editScreenTime, showShortcuts, timesUp, blocked, check, listening }; // the last four: music.js
 })();
