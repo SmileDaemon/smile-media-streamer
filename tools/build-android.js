@@ -49,12 +49,15 @@ const jdk = [process.env.JAVA_HOME, 'C:\\Program Files\\Java\\jdk-17', 'C:\\Prog
 const jbin = n => jdk ? path.join(jdk, 'bin', exe(n)) : n;
 
 // ---- version, from package.json, plus a build number so a rebuild of the same version still reaches phones as an
-// update: 1.4.0, 3rd build → versionCode 1040003 (versionName 1.4.0) ----
+// update: 0.5.0, 3rd build → versionCode 2050003 (versionName 0.5.0); 1.0.0, 1st build → 3000001 ----
+// The 2,000,000 is there because the numbers went back from 1.x to 0.x on 2026-12-14 (not fully released yet) after
+// phones already had 1.4.0 (up to 1040019). Android refuses an update with a lower versionCode, so never lower it.
+const VERSION_CODE_BASE = 2000000;
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const [maj, min, pat] = pkg.version.split('.').map(n => parseInt(n, 10) || 0);
 let build = 1;
 try { const prev = JSON.parse(fs.readFileSync(path.join(DEST, 'version.json'), 'utf8')); if (prev.version === pkg.version) build = Math.min(99, (prev.build || 1) + 1); } catch {}
-const versionCode = (maj * 10000 + min * 100 + pat) * 100 + build;
+const versionCode = VERSION_CODE_BASE + (maj * 10000 + min * 100 + pat) * 100 + build;
 log(`Smile Media Streamer for Android ${pkg.version} (${versionCode}): ${platform}, build-tools ${btVer}`);
 
 // ---- signing key (made once, then kept) ----

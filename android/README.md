@@ -33,7 +33,7 @@ The server offers the app at `<address>/android/` (no sign-in needed; only home-
 
     npm run android
 
-This runs `tools/build-android.js`: aapt2 → javac → d8 → zipalign → apksigner, with no Gradle. It writes `apk/SmileVideoViewer.apk` and `apk/version.json`. `apk/` is in `package.json` `build.files`, so the desktop installer serves the app too. The version comes from `package.json` (1.4.0, 2nd build → versionCode 1040002; every rebuild of the same version counts as newer), so run `npm run android` before `npm run dist` whenever the version changes, and installed apps will offer the update.
+This runs `tools/build-android.js`: aapt2 → javac → d8 → zipalign → apksigner, with no Gradle. It writes `apk/SmileVideoViewer.apk` and `apk/version.json`. `apk/` is in `package.json` `build.files`, so the desktop installer serves the app too. The version comes from `package.json` (0.5.0, 2nd build → versionCode 2050002; every rebuild of the same version counts as newer). The versionCode starts at 2,000,000 because the numbers went back from 1.x to 0.x after phones already had 1.4.0 (versionCode 1040019), and Android refuses an update with a lower versionCode, so run `npm run android` before `npm run dist` whenever the version changes, and installed apps will offer the update.
 
 - **SDK:** `android/sdk/` holds the two SDK parts it needs, kept inside the project: `platforms/android-35` and `build-tools/35.0.1`, downloaded from dl.google.com/android/repository under the Android SDK License. Failing that, it uses `ANDROID_HOME`, `ANDROID_SDK_ROOT` or `%LOCALAPPDATA%\Android\Sdk`.
 - **JDK:** 17 or newer (`JAVA_HOME`, or `C:\Program Files\Java\jdk-17`).
