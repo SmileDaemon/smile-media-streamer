@@ -38,7 +38,7 @@
     <ul>
       <li><b>Your library stays on your PC.</b> Accounts, watch history and settings are stored there encrypted, and nothing is sent to us.</li>
       <li><b>No ads, no analytics, no tracking.</b> We don't sell or share personal information, and the app sends us no usage data.</li>
-      <li><b>Online lookups are your choice.</b> Features such as posters, subtitles or Trakt contact those services directly from your PC, under their own privacy policies.</li>
+      <li><b>Online lookups are your choice.</b> Features such as posters, subtitles or Trakt contact those services directly from your PC, or through a PC linked to yours, under their own privacy policies.</li>
       <li><b>The optional login service keeps only what sign-in needs:</b> your email address, an optional username, a Google account ID if you use “Continue with Google”, and a check value for your password, never the password itself.</li>
     </ul>
   </div>
@@ -90,7 +90,8 @@
   <p><b>Between your devices and PCs.</b> Features such as Linked PCs, guest passes, Watch together, casting and “continue on another device” send information directly between devices you set up or link. It doesn't pass through us.</p>
 
   <h2 id="services">4. Online services the app uses</h2>
-  <p>Some features look things up online. The app contacts these services directly from your PC, only when the feature is used or turned on, and only sends what the lookup needs. Like any internet request, each one also receives your PC's IP address. Each service's own privacy policy applies to what it receives. A PC linked to yours may do the TMDB, MyAnimeList and Comic Vine lookups for you, in which case those services see that PC's request instead.</p>
+  <p>Some features look things up online. The app contacts these services directly from your PC, or through a PC linked to yours (see “Lookups shared between linked PCs” below), only when the feature is used or turned on, and only sends what the lookup needs. Like any internet request, each one also receives your PC's IP address. Each service's own privacy policy applies to what it receives.</p>
+  <p><b>Lookups shared between linked PCs.</b> Linked PCs can share their TMDB, MyAnimeList and Comic Vine lookups. A PC without its own key for one of these asks a linked PC that has one. A PC with its own key does the same once it has used a quarter of the app's daily allowance for that service: it asks a linked PC that has more lookups left today than it has, and uses its own key when none has more left or none answers. The linked PC makes the lookup with its own key and sends back only the answer, so the service sees that PC's request instead of yours. Only what the lookup needs is sent (a title and year, or an ID), adult results are always left out where the service marks them (TMDB, MyAnimeList), and a linked PC never passes a lookup on to a third PC. Linked PCs also tell each other which of these services they can look up and how many lookups they have left today. The admin of each PC can stop it answering for any linked PC (Info lookups, in Settings → Other devices → Other PCs).</p>
   <table>
     <thead><tr><th>Service</th><th>Used for</th><th>What is sent</th></tr></thead>
     <tbody>
@@ -150,6 +151,7 @@
   <p>This website has no cookies, analytics or ads. Our hosting provider serves the pages and the downloads, and may log technical information such as your IP address when you visit or download.</p>
   <p>The download page asks our hosting provider, from your browser, which version is newest, and remembers the answer in your browser's session storage until you close the tab.</p>
   <p>The <a href="account.html">Account</a> page talks only to our login service (section 5), from your browser. Your password is stretched in your browser before it is sent, and your sign-in is kept in the tab's session storage, not in a cookie, until you sign out or close the tab.</p>
+  <p>The <a href="app/">iPhone web app</a> opens the library on your own PC and does nothing until you pair it with that PC. On your phone, in the web app's own storage, it keeps your PC's name and addresses, which address it opened last, when you paired it, and the first 12 characters of up to 20 pairing codes already used, which no longer work. The pairing code from the QR code works once, for 10 minutes, and making a new QR code stops the old one. The code travels in the part of the address after “#”, which browsers don't send, so nothing from pairing reaches this website or our hosting provider. The link that opened the web app still contains the code after it stops working: in the Home Screen icon's start address, and possibly in Safari's history. The web app only opens home-network or Tailscale addresses, and a new pairing waits for you to tap Open. After that, your PC signs the phone in as described in section 3, directly between the phone and the PC. “Forget this PC” in the web app removes the PC's name and addresses from the phone.</p>
 
   <h2 id="sharing">8. Selling and sharing</h2>
   <p>We don't sell personal information, share it for advertising, or use it to build profiles of you. We only disclose information to the service providers named above, or if the law requires it.</p>
