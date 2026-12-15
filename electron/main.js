@@ -119,7 +119,15 @@ function openExternal(url) { if (/^https?:\/\//.test(url)) shell.openExternal(ur
 async function createWindow() {
   const port = await server.start(PREFERRED_PORT, '127.0.0.1', true);
   origin = `http://127.0.0.1:${port}`;
-  const st = loadState(), b = st.main && onScreen(st.main) ? st.main : { width: 1280, height: 820 };
+  const st = loadState();
+  let b = st.main && onScreen(st.main) ? st.main : { width: 1280, height: 820 };
+  // tests only (tools/test-display.js): open on the monitor the Claude app is on, never on the main monitor
+  const at = /^(-?\d+),(-?\d+)$/.exec(process.env.SVV_TEST_WINDOW_AT || '');
+  if (at) {
+    const wa = screen.getDisplayNearestPoint(screen.screenToDipPoint({ x: +at[1], y: +at[2] })).workArea;
+    const width = Math.min(1280, wa.width - 40), height = Math.min(820, wa.height - 40);
+    b = { width, height, x: Math.round(wa.x + (wa.width - width) / 2), y: Math.round(wa.y + (wa.height - height) / 2) };
+  }
   win = new BrowserWindow({
     ...b, minWidth: 480, minHeight: 360, show: false,
     title: 'Smile Media Streamer', backgroundColor: '#0f1115',
@@ -170,6 +178,9 @@ function hideToTray() {
   }
 }
 function quitApp() { quitting = true; app.quit(); }
+// Always on, "Quit completely": quit without the background copy taking over, and keep the task's starts (sign-out,
+// restart) from serving until the app is opened again on this PC (which clears serverModeHeld). Always on stays set up.
+function quitCompletely() { saveState({ serverModeHeld: true }); quitApp(); }
 function trayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Smile Media Streamer', click: showWindow },
@@ -178,6 +189,7 @@ function trayMenu() {
       click: item => { saveState({ tray: item.checked }); trayMenu(); } },
     { type: 'separator' },
     { label: alwaysOn() ? 'Quit (keeps serving in the background: Always on)' : 'Quit Smile Media Streamer', click: quitApp },
+    ...(alwaysOn() ? [{ label: 'Quit completely (no background serving until you open the app again)', click: quitCompletely }] : []),
   ]));
 }
 const trayTip = () => tray?.setToolTip(alwaysOn() ? 'Smile Media Streamer (Always on: keeps serving in the background after you quit)' : 'Smile Media Streamer');
@@ -438,6 +450,7 @@ app.whenReady().then(async () => {
   }
   if (SERVER_ONLY) { // no window, no tray: serve, and quit cleanly when asked to hand over
     if (loadState().serverModePaused) { console.log('[server-only] stopped from another device: not serving'); quitting = true; app.quit(); return; }
+    if (loadState().serverModeHeld) { console.log('[server-only] the app was quit completely: not serving until it is opened again'); quitting = true; app.quit(); return; }
     startedAt = Date.now();
     const port = await server.start(+process.env.PORT || PREFERRED_PORT, '127.0.0.1', true);
     console.log(`[server-only] serving on port ${port}`);
@@ -452,6 +465,7 @@ app.whenReady().then(async () => {
     }
     quitting = true; app.quit(); return;
   }
+  if (loadState().serverModeHeld) saveState({ serverModeHeld: false }); // opened again after "Quit completely": Always on serves again after this
   await createWindow();
   createTray();
   // Windows locked: sign out users who asked for that (Settings → Your account)
@@ -468,13 +482,13 @@ app.whenReady().then(async () => {
 app.on('before-quit', () => {
   // Always on: quitting the desktop app while someone stays signed in hands over to the background copy at once
   // (it waits for this copy to go). Windows signing out or shutting down needs nothing: the task's own triggers do it.
-  if (!SERVER_ONLY && origin && !quitting2 && !sessionEnding && !updating && alwaysOn()) { // origin: this copy served (not one that found another copy running)
+  if (!SERVER_ONLY && origin && !quitting2 && !sessionEnding && !updating && alwaysOn() && !loadState().serverModeHeld) { // origin: this copy served (not one that found another copy running)
     quitting2 = true;
     serverModeLib.startNow(taskCmd).then(ok => console.log(ok ? '[always on] the background copy takes over' : '[always on] Windows didn’t start the background copy; the next sign-out or restart will'));
-    try { const { Notification } = require('electron'); if (Notification.isSupported()) new Notification({ title: 'Still serving in the background (Always on)', body: 'Your other devices can keep watching. Turn it off in Settings → Other devices.', silent: true }).show(); } catch {}
+    try { const { Notification } = require('electron'); if (Notification.isSupported()) new Notification({ title: 'Still serving in the background (Always on)', body: 'Your other devices can keep watching. To quit without this, use Quit completely in the tray menu; turn it off in Settings → Other devices.', silent: true }).show(); } catch {}
   }
   quitting = true; closeVlc(); server.flush();
 });
 let quitting2 = false, updating = false;
-if (process.env.SVV_TEST_QUIT_AFTER && !SERVER_ONLY) app.whenReady().then(() => setTimeout(quitApp, +process.env.SVV_TEST_QUIT_AFTER)); // tools/test-server-mode.js only
+if (process.env.SVV_TEST_QUIT_AFTER && !SERVER_ONLY) app.whenReady().then(() => setTimeout(process.env.SVV_TEST_QUIT_COMPLETELY ? quitCompletely : quitApp, +process.env.SVV_TEST_QUIT_AFTER)); // tools/test-server-mode.js only
 app.on('window-all-closed', () => app.quit());

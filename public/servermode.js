@@ -35,7 +35,7 @@ async function renderServerMode() {
   box.replaceChildren(
     el('h4', { text: 'Always on' }),
     el('label', { class: 'check' }, cb, ' Keep serving when nobody is signed in to Windows'),
-    el('p', { class: 'muted small', text: `Other devices can keep watching after you quit the app or sign out, and after a restart before anyone signs in. The app runs in the background without a window, as your Windows account (${st.user || 'this account'}). Windows asks for your Windows password in its own window and keeps it itself; this app never sees it. When you open the app, the background copy steps aside. Admins can see it running and stop it here from any device. Video folders on network drives may need saved Windows credentials for that share while nobody is signed in.` }),
+    el('p', { class: 'muted small', text: `Other devices can keep watching after you quit the app or sign out, and after a restart before anyone signs in. The app runs in the background without a window, as your Windows account (${st.user || 'this account'}). Windows asks for your Windows password in its own window and keeps it itself; this app never sees it. When you open the app, the background copy steps aside. To quit once without it, use Quit completely in the tray icon’s menu: nothing serves in the background until you open the app again. Admins can see it running and stop it here from any device. Video folders on network drives may need saved Windows credentials for that share while nobody is signed in.` }),
     st.paused ? el('p', { class: 'muted small', text: 'It was stopped from another device. Tick the box to turn it back on.' }) : null,
     msg);
 }

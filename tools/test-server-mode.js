@@ -53,7 +53,8 @@ async function runElectron() {
   const root = path.join(__dirname, '..');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'svv-servermode-'));
   const env = { ...process.env, SVV_INSTANCE_TAG: 'servermode-' + process.pid, VB_DATA: path.join(tmp, 'data'), VB_ACCOUNTS: path.join(tmp, 'appdata'),
-    VB_LOGIN_SERVER: 'off', SVV_TEST_NO_BUILTIN_KEYS: '1', PORT: '8472' };
+    VB_LOGIN_SERVER: 'off', SVV_TEST_NO_BUILTIN_KEYS: '1', PORT: '8472',
+    SVV_TEST_WINDOW_AT: require('./test-display').claudeDisplayPoint() }; // desktop copies open on the Claude app's monitor
   delete env.ELECTRON_RUN_AS_NODE;
   const kids = [];
   const start = (args, name, extra = {}) => { const c = spawn(electron, [root, ...args], { env: { ...env, ...extra }, cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }); c.log = ''; c.on('exit', code => { c.exited = true; c.code = code; }); for (const s of [c.stdout, c.stderr]) s.on('data', d => { c.log += d; }); c.name = name; kids.push(c); return c; };
@@ -101,6 +102,22 @@ async function runElectron() {
       assert.ok(await until(serving, 60000), 'nobody serves');
     });
     await check('stop it again (off switch)', async () => { await call('/api/login', login); assert.ok((await call('/api/server-mode', { on: false })).body.ok); assert.ok(await until(async () => !(await serving()), 30000)); });
+
+    // "Quit completely" with Always on: no background copy now, and the task's starts quit too until the app is opened again
+    setState({ serverMode: true, serverModePaused: false });
+    const d4 = start([], 'desktop 4', { SVV_TEST_TASK_RUN: '1', SVV_TEST_QUIT_AFTER: '10000', SVV_TEST_QUIT_COMPLETELY: '1' });
+    await check('"Quit completely" with Always on: no background copy takes over', async () => {
+      assert.ok(await until(() => d4.exited, 40000), 'desktop did not quit'); assert.doesNotMatch(d4.log, /background copy/);
+      assert.strictEqual(readState().serverModeHeld, true); await sleep(8000); assert.ok(!(await serving()));
+    });
+    const s5 = start(['--server-only'], 'server-only 5');
+    await check('after "Quit completely", the task’s next start quits at once', async () => { assert.ok(await until(() => s5.exited, 30000)); assert.match(s5.log, /quit completely/); assert.ok(!(await serving())); });
+    const d5 = start([], 'desktop 5', { SVV_TEST_TASK_RUN: '1', SVV_TEST_QUIT_AFTER: '10000' });
+    await check('opening the app again clears it: an ordinary quit hands over again', async () => {
+      assert.ok(await until(() => d5.exited, 40000), 'desktop did not quit'); assert.ok(!readState().serverModeHeld);
+      assert.match(d5.log, /the background copy takes over/); assert.ok(await until(serving, 60000), 'nobody serves');
+    });
+    await check('stop it once more (off switch)', async () => { await call('/api/login', login); assert.ok((await call('/api/server-mode', { on: false })).body.ok); assert.ok(await until(async () => !(await serving()), 30000)); });
 
     // without Always on, quitting just quits
     setState({ serverMode: false, serverModePaused: false });
