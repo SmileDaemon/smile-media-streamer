@@ -8,7 +8,9 @@ let pass = 0, failed = 0;
 const ok = (cond, name, extra = '') => { if (cond) pass++; else { failed++; console.log('FAIL', name, extra); } };
 const uniq = crypto.randomBytes(4).toString('hex');
 
+let lastPost = 0; // when the last POST went out (lastCode)
 async function call(path, body, auth) {
+  if (body !== undefined) lastPost = Date.now();
   const r = await fetch(BASE + path, { method: body === undefined ? 'GET' : 'POST', redirect: 'manual',
     headers: { 'content-type': 'application/json', ...(auth ? { authorization: auth } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await r.text();
@@ -21,9 +23,15 @@ function stretch(password, salt, kdf = 'scrypt:32768:8:1') {
   return crypto.scryptSync(String(password).normalize('NFKC'), Buffer.from(salt, 'hex'), 32, { N, r, p, maxmem: 128 * N * r * 2 }).toString('base64url');
 }
 const newSalt = () => crypto.randomBytes(16).toString('hex');
+// The newest email to that address. Some go out just after the answer (sendLater in src/index.js), so it waits up to
+// about 2 seconds for one sent since the last POST, then takes the newest there is.
 async function lastCode(to) {
-  const r = await call('/dev/outbox');
-  const m = (r.j || []).find(x => x.to_addr === to);
+  let m;
+  for (let i = 0; i < 30; i++) {
+    m = ((await call('/dev/outbox')).j || []).find(x => x.to_addr === to);
+    if (m && m.at >= lastPost - 20) break;
+    await new Promise(r => setTimeout(r, 50));
+  }
   return m ? { code: (/\b(\d{6})\b/.exec(m.body) || [])[1], subject: m.subject, body: m.body } : null;
 }
 

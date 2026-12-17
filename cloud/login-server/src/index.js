@@ -18,6 +18,9 @@ const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const CODE_MINUTES = 15, FLOW_MINUTES = 10;
 const LOCK_MAX = 10, LOCK_WINDOW = 15 * MIN;        // wrong passwords per account before it is locked for a while
 const MAIL_PER_DAY = 280;                           // well under Gmail's ~500 a day for a personal account
+// emails per network (an IPv4 address, or an IPv6 /64): one network can use at most a seventh of MAIL_PER_DAY, so
+// nobody can use it up on purpose and block everyone else's codes
+const MAIL_PER_NET_HOUR = 20, MAIL_PER_NET_DAY = 40;
 const WEB_ORIGIN = 'https://smiledaemon.github.io'; // the website (GitHub Pages); its account page is the only one let in
 const WEB_PAGE = WEB_ORIGIN + '/smile-media-streamer/account.html';
 const SESSION_MINUTES = 60, WEB_FAIL_MAX = 60;      // website sign-ins last an hour; wrong passwords per IP address an hour
@@ -144,7 +147,7 @@ async function checkPassword(env, ctx, identifier, key) {
   const lockKey = 'lock:' + (acct ? acct.id : 'x:' + String(identifier || '').trim().toLowerCase().slice(0, 254));
   const until = await lockedUntil(env, lockKey, LOCK_MAX);
   if (until) fail(423, 'Too many wrong passwords. This account is locked for a few minutes.', { lockedUntil: until });
-  // per PC, or per IP address for the website (ctx.pc is then "ip:<address>"; fewer tries, as anyone can send them)
+  // per PC, or per network for the website (ctx.pc is then "ip:<networkOf>"; fewer tries, as anyone can send them)
   const pcUntil = await lockedUntil(env, `pcfail:${ctx.pc}`, ctx.web ? WEB_FAIL_MAX : 300);
   if (pcUntil) fail(429, 'Too many wrong passwords from this PC. Try again later.', { retryAt: pcUntil });
   const v = await verifierOf(env, key);
@@ -175,12 +178,59 @@ async function sendMail(env, to, subject, text) {
     fail(502, "The login server couldn't send the email. Try again later.");
   }
 }
-async function mailBudget(env, email) {
-  await limit(env, `mail:${email}`, 6, HOUR, 'Too many emails to this address. Try again in an hour.');
-  await limit(env, 'mail:day', MAIL_PER_DAY, DAY, 'The login server has sent all the emails it can today. Try again tomorrow.');
+// The network a request comes from (cf-connecting-ip), for the per-network email limit: an IPv4 address as it is, an
+// IPv6 address by its first 64 bits, since one home or phone network gets a whole /64 and could rotate addresses in it.
+function networkOf(ip) {
+  const s = String(ip || 'local').trim().toLowerCase().slice(0, 64);
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(s);
+  if (mapped) return mapped[1];
+  if (!s.includes(':')) return s;
+  const halves = s.split('::');
+  if (halves.length > 2) return 'x:' + s;
+  const part = h => (h ? h.split(':') : []).flatMap(g => g.includes('.') ? ['0', '0'] : [g]); // a trailing IPv4 is two groups
+  const head = part(halves[0]), tail = halves.length === 2 ? part(halves[1]) : [];
+  const groups = halves.length === 2 ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
+  if (groups.length !== 8 || !groups.every(g => /^[0-9a-f]{1,4}$/.test(g))) return 'x:' + s;
+  return groups.slice(0, 4).map(g => parseInt(g, 16).toString(16)).join(':') + '::/64';
 }
-async function sendCode(env, email, purpose) {
-  await mailBudget(env, email);
+const LOOPBACK = /^(local|127(\.\d{1,3}){3}|::1|::ffff:127(\.\d{1,3}){3})$/; // this PC itself (no cf-connecting-ip under wrangler dev)
+// The email limits, checked in this order: per network, per address, for the whole server. The network comes first,
+// so a network past its limit can't use up anyone's per-address allowance or the server's either (each check counts
+// even when a later one refuses). With DEV_OUTBOX (local tests) the PC's own address isn't held to the per-network
+// numbers; the tests stand in other networks with cf-connecting-ip, which keep them.
+function netLimits(env, ip) {
+  const net = networkOf(ip), dev = env.DEV_OUTBOX === '1' && LOOPBACK.test(String(ip || 'local'));
+  return [
+    [`mailnet:${net}`, dev ? 1000 : MAIL_PER_NET_HOUR, HOUR, 'Too many emails from this network. Try again in an hour.'],
+    [`mailnetday:${net}`, dev ? 1000 : MAIL_PER_NET_DAY, DAY, 'Too many emails from this network today. Try again tomorrow.'],
+  ];
+}
+const MAIL_DAY_LIMIT = ['mail:day', MAIL_PER_DAY, DAY, 'The login server has sent all the emails it can today. Try again tomorrow.'];
+// netCounted: the route already counted this email against its network (mailNetBudget)
+function mailLimits(env, email, ip, netCounted) {
+  return [...(netCounted ? [] : netLimits(env, ip)), [`mail:${email}`, 6, HOUR, 'Too many emails to this address. Try again in an hour.'], MAIL_DAY_LIMIT];
+}
+async function mailBudget(env, email, ip, netCounted) { // counts one email against every limit, or refuses it
+  for (const [key, max, windowMs, message] of mailLimits(env, email, ip, netCounted)) await limit(env, key, max, windowMs, message);
+}
+// Forgot password and "send the code again" count the network's email before they look the account up, whether or
+// not it exists: if the network's counters moved only for real accounts, a sign-up's 429 afterwards would tell which
+// addresses have one. Those routes answer the same either way, so this answers false instead of refusing.
+async function mailNetBudget(env, ip) {
+  try { for (const [key, max, windowMs, message] of netLimits(env, ip)) await limit(env, key, max, windowMs, message); return true; }
+  catch (e) { if (e instanceof HttpError) return false; throw e; }
+}
+// Only looks: would an email from this network be refused, or the server's day be used up? /register asks before it
+// looks the address up, so the answer is the same either way. Not the per-address limit: that one moves only for
+// addresses that have an account (Forgot password), so a 429 from it would tell; /register is quiet about it instead.
+async function mailBudgetLeft(env, ip) {
+  for (const [key, max, , message] of [...netLimits(env, ip), MAIL_DAY_LIMIT]) {
+    const until = await lockedUntil(env, key, max);
+    if (until) fail(429, message, { retryAt: until });
+  }
+}
+async function sendCode(env, email, purpose, ip, netCounted) {
+  await mailBudget(env, email, ip, netCounted);
   const code = sixDigits();
   await env.DB.prepare(`INSERT INTO codes (email, purpose, code_hash, expires, tries) VALUES (?1, ?2, ?3, ?4, 0)
     ON CONFLICT(email, purpose) DO UPDATE SET code_hash = ?3, expires = ?4, tries = 0`)
@@ -202,10 +252,16 @@ async function useCode(env, email, purpose, code) {
   await env.DB.prepare('DELETE FROM codes WHERE email = ?1 AND purpose = ?2').bind(email, purpose).run();
 }
 const quietly = async p => { try { await p; } catch (e) { if (!(e instanceof HttpError)) throw e; } }; // don't reveal limits
+// An email that goes out after the answer has (ctx.later: the Worker's waitUntil), for the answers that must not tell
+// whether an address has an account: how long they take would tell otherwise. Refusals stay quiet; other errors are logged.
+async function sendLater(ctx, p) {
+  const q = quietly(p).catch(e => console.error('mail', e?.stack || e));
+  if (ctx.later) ctx.later(q); else await q;
+}
 
 // ---------- PCs ----------
 async function pcRegister(env, ip) {
-  await limit(env, `pcreg:${ip}`, env.DEV_OUTBOX === '1' ? 1000 : 20, DAY, 'Too many new PCs from this address today.');
+  await limit(env, `pcreg:${networkOf(ip)}`, env.DEV_OUTBOX === '1' ? 1000 : 20, DAY, 'Too many new PCs from this address today.');
   const id = b64u(rand(12)), secret = b64u(rand(32));
   await env.DB.prepare('INSERT INTO pcs (id, secret_hash, created, last_seen) VALUES (?1, ?2, ?3, ?3)').bind(id, await sha256(secret), now()).run();
   return { pc: id, secret };
@@ -229,7 +285,7 @@ const ROUTES = {
   },
   async '/login'(env, b, ctx) {
     const a = await checkPassword(env, ctx, b.identifier, b.key);
-    if (!a.email_verified) { await quietly(sendCode(env, a.email, 'verify')); return { needsVerify: true, email: a.email }; }
+    if (!a.email_verified) { await quietly(sendCode(env, a.email, 'verify', ctx.ip)); return { needsVerify: true, email: a.email }; }
     return { account: pub(a) };
   },
   // A new account with a password. Nothing says whether the address already has one: its owner gets an email instead.
@@ -240,10 +296,11 @@ const ROUTES = {
     const { salt, key } = newKeyFields(b);
     if (!(await mailReady(env))) fail(503, "The login server can't send emails yet, so new accounts can't be confirmed. Use Continue with Google, or ask the owner to finish setting up email.");
     await limit(env, `reg:${ctx.pc}`, 30, HOUR, 'Too many sign-ups from this PC. Try again later.');
+    await mailBudgetLeft(env, ctx.ip); // before looking the address up: the same answer either way
     const existing = await env.DB.prepare('SELECT * FROM accounts WHERE email = ?').bind(email).first();
     await usernameFree(env, username, existing?.id);
     if (existing?.email_verified) {
-      await quietly((async () => { await mailBudget(env, email); await sendMail(env, email, 'Your Smile Media Streamer account',
+      await sendLater(ctx, (async () => { await mailBudget(env, email, ctx.ip); await sendMail(env, email, 'Your Smile Media Streamer account',
         'Someone tried to make a new Smile Media Streamer account with this email address, but it already has one.\n\n' +
         "If it was you, sign in instead, or use \"Forgot password\" to set a new one. If it wasn't you, you can ignore this email."); })());
       return { ok: true, verify: true };
@@ -258,7 +315,9 @@ const ROUTES = {
       if (/UNIQUE/i.test(String(e?.message))) fail(409, 'That username is taken. Pick another one.', { field: 'username' });
       throw e;
     }
-    await sendCode(env, email, 'verify');
+    // quiet and after the answer, like the existing-account email above: a refusal here (6 emails an hour to this
+    // address) would tell, and so would the time it takes
+    await sendLater(ctx, sendCode(env, email, 'verify', ctx.ip));
     return { ok: true, verify: true };
   },
   async '/verify'(env, b) {
@@ -270,18 +329,20 @@ const ROUTES = {
     await env.DB.prepare('UPDATE accounts SET email_verified = 1, updated = ?1 WHERE id = ?2').bind(now(), a.id).run();
     return { account: pub(a) };
   },
-  async '/verify/resend'(env, b) {
+  async '/verify/resend'(env, b, ctx) {
     const email = normEmail(b.email);
+    const netOk = await mailNetBudget(env, ctx.ip); // before the lookup: see mailNetBudget
     const a = email && await env.DB.prepare('SELECT email_verified FROM accounts WHERE email = ?').bind(email).first();
-    if (a && !a.email_verified) await quietly(sendCode(env, email, 'verify'));
+    if (a && !a.email_verified && netOk) await sendLater(ctx, sendCode(env, email, 'verify', ctx.ip, true));
     return { ok: true };
   },
   // Forgot password (also how Google-only accounts add a password)
   async '/reset/start'(env, b, ctx) {
     if (!(await mailReady(env))) fail(503, "The login server can't send emails yet, so passwords can't be reset.");
     await limit(env, `resetpc:${ctx.pc}`, 30, HOUR, 'Too many requests from this PC. Try again later.');
+    const netOk = await mailNetBudget(env, ctx.ip); // before the lookup: see mailNetBudget
     const a = await findAccount(env, b.identifier);
-    if (a) await quietly(sendCode(env, a.email, 'reset'));
+    if (a && netOk) await sendLater(ctx, sendCode(env, a.email, 'reset', ctx.ip, true));
     return { ok: true };
   },
   async '/reset/finish'(env, b) {
@@ -454,7 +515,7 @@ const gmailVerifier = (env, nonce) => hmac(env.PEPPER, 'gmail-pkce|' + nonce);
 async function gmailConnect(env, url, ip) {
   const who = normEmail(env.GMAIL_USER);
   if (!googleReady(env) || !who) return page(503, 'Gmail isn’t set up yet', 'Add the GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GMAIL_USER secrets first (README.md, step 4).');
-  await limit(env, 'gmailc:' + ip, 20, DAY, 'Too many tries. Try again tomorrow.');
+  await limit(env, 'gmailc:' + networkOf(ip), 20, DAY, 'Too many tries. Try again tomorrow.');
   const t = now(), nonce = b64u(rand(16));
   const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: gmailRedirect(env, url.origin), response_type: 'code',
     scope: 'openid email ' + GMAIL_SCOPE, access_type: 'offline', prompt: 'consent', login_hint: who,
@@ -491,8 +552,8 @@ async function gmailCallback(env, url) {
 
 // ---------- the website's account page (docs/account.html): POST /web/*, JSON ----------
 // Only the website's origin is let in (CORS; with DEV_OUTBOX=1 also http://localhost and 127.0.0.1 for testing). Limits
-// and lockouts count per IP address (cf-connecting-ip) where the PC routes count per PC; the per-account lockout is
-// the same. The page stretches the password with the same scrypt settings as a PC, so one verifier works for both.
+// and lockouts count per network (cf-connecting-ip; an IPv6 /64 is one network, see networkOf) where the PC routes count
+// per PC; the per-account lockout is the same. The page stretches the password with the same scrypt settings as a PC, so one verifier works for both.
 // Signing in gives a random session token (only its hash is kept), sent back as "authorization: Bearer <token>" and
 // kept in the page's sessionStorage: no cookies. Changes need the password again, or an emailed code (/web/code).
 const DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
@@ -529,18 +590,18 @@ async function reauth(env, ctx, a, b) { // the password again, or a code from /w
   else if ((await checkPassword(env, ctx, a.email, b.key)).id !== a.id) fail(401, 'Wrong password.');
 }
 const WEB = {
-  '/web/salt': { async run(env, b, ctx) { await limit(env, `websalt:${ctx.ip}`, 120, HOUR, 'Too many tries from this network. Try again later.'); return ROUTES['/login/salt'](env, b, ctx); } },
+  '/web/salt': { async run(env, b, ctx) { await limit(env, `websalt:${ctx.net}`, 120, HOUR, 'Too many tries from this network. Try again later.'); return ROUTES['/login/salt'](env, b, ctx); } },
   '/web/login': { async run(env, b, ctx) {
     const a = await checkPassword(env, ctx, b.identifier, b.key);
-    if (!a.email_verified) { await quietly(sendCode(env, a.email, 'verify')); return { needsVerify: true, email: a.email }; }
+    if (!a.email_verified) { await quietly(sendCode(env, a.email, 'verify', ctx.ip)); return { needsVerify: true, email: a.email }; }
     return { account: pub(a), ...(await newSession(env, a.id)) };
   } },
   '/web/register': { run: (env, b, ctx) => ROUTES['/register'](env, pick(b, ['email', 'username', 'salt', 'key']), ctx) },
   // the page signs in again afterwards with the key it still holds
-  '/web/verify': { async run(env, b, ctx) { await limit(env, `webcode:${ctx.ip}`, 30, HOUR, 'Too many codes from this network. Try again later.'); await ROUTES['/verify'](env, b); return { ok: true }; } },
-  '/web/verify/resend': { async run(env, b, ctx) { await limit(env, `webmail:${ctx.ip}`, 20, HOUR, 'Too many emails from this network. Try again later.'); return ROUTES['/verify/resend'](env, b); } },
+  '/web/verify': { async run(env, b, ctx) { await limit(env, `webcode:${ctx.net}`, 30, HOUR, 'Too many codes from this network. Try again later.'); await ROUTES['/verify'](env, b); return { ok: true }; } },
+  '/web/verify/resend': { async run(env, b, ctx) { await limit(env, `webmail:${ctx.net}`, 20, HOUR, 'Too many emails from this network. Try again later.'); return ROUTES['/verify/resend'](env, b, ctx); } },
   '/web/reset/start': { run: (env, b, ctx) => ROUTES['/reset/start'](env, b, ctx) },
-  '/web/reset/finish': { async run(env, b, ctx) { await limit(env, `webcode:${ctx.ip}`, 30, HOUR, 'Too many codes from this network. Try again later.'); await ROUTES['/reset/finish'](env, b); return { ok: true }; } },
+  '/web/reset/finish': { async run(env, b, ctx) { await limit(env, `webcode:${ctx.net}`, 30, HOUR, 'Too many codes from this network. Try again later.'); await ROUTES['/reset/finish'](env, b); return { ok: true }; } },
   '/web/google/start': { async run(env, b, ctx) { return webGoogleStart(env, ctx, b.returnTo, ''); } },
   '/web/google/finish': { async run(env, b) {
     const id = String(b.flow || '');
@@ -563,8 +624,8 @@ const WEB = {
   '/web/logout': { auth: true, async run(env, b, ctx, s) { await env.DB.prepare('DELETE FROM web_sessions WHERE token_hash = ?').bind(s.hash).run(); return { ok: true }; } },
   '/web/code': { auth: true, async run(env, b, ctx, s) { // instead of the password: for accounts without one, or forgotten
     if (!(await mailReady(env))) fail(503, "The login server can't send emails yet.");
-    await limit(env, `webmail:${ctx.ip}`, 20, HOUR, 'Too many emails from this network. Try again later.');
-    await sendCode(env, s.a.email, 'reset');
+    await limit(env, `webmail:${ctx.net}`, 20, HOUR, 'Too many emails from this network. Try again later.');
+    await sendCode(env, s.a.email, 'reset', ctx.ip);
     return { ok: true, email: s.a.email };
   } },
   '/web/account/update': { auth: true, run: (env, b, ctx, s) => ROUTES['/account/update'](env,
@@ -582,7 +643,8 @@ async function webGoogleStart(env, ctx, returnTo, linkId) {
   const bind = b64u(rand(32)); // kept by the page: only the browser that started can finish
   return { ...(await googleFlow(env, `web|${await sha256(bind)}|${linkId}`, String(returnTo), ctx.origin)), bind };
 }
-async function webRoute(req, env, url) {
+const laterOf = exec => typeof exec?.waitUntil === 'function' ? p => exec.waitUntil(p) : null; // ctx.later (sendLater)
+async function webRoute(req, env, url, exec) {
   const origin = req.headers.get('origin') || '';
   if (!webOriginOk(env, origin)) return json({ error: 'Not found.' }, 404); // only the website's own page
   const withCors = res => { res.headers.set('access-control-allow-origin', origin); res.headers.set('vary', 'Origin'); return res; };
@@ -592,8 +654,10 @@ async function webRoute(req, env, url) {
     const h = req.method === 'POST' && Object.hasOwn(WEB, url.pathname) && WEB[url.pathname];
     if (!h) fail(404, 'Not found.');
     const ip = req.headers.get('cf-connecting-ip') || 'local';
-    const ctx = { pc: 'ip:' + ip, ip, web: true, origin: url.origin };
-    await limit(env, `web:${ip}`, 600, HOUR, 'Too many requests from this network. Try again later.');
+    // per network (networkOf: an IPv6 /64), not per address: a /64 has far too many addresses to count them one by one
+    const net = networkOf(ip);
+    const ctx = { pc: 'ip:' + net, ip, net, web: true, origin: url.origin, later: laterOf(exec) };
+    await limit(env, `web:${net}`, 600, HOUR, 'Too many requests from this network. Try again later.');
     const body = await readJson(req);
     const s = h.auth ? await webSession(req, env) : null;
     return withCors(json(await h.run(env, body, ctx, s)));
@@ -615,11 +679,11 @@ async function cleanup(env) {
   ]);
 }
 
-async function route(req, env) {
+async function route(req, env, exec) {
   const url = new URL(req.url), p = url.pathname, m = req.method;
   if (!env.PEPPER || env.PEPPER.length < 32) return json({ error: 'The login server is not set up yet (the PEPPER secret is missing).' }, 503);
   if (m === 'GET' && p === '/') return json({ service: 'smile-media-streamer-login', version: VERSION, email: await mailReady(env), google: googleReady(env) });
-  if (p.startsWith('/web/')) return webRoute(req, env, url); // the website's account page
+  if (p.startsWith('/web/')) return webRoute(req, env, url, exec); // the website's account page
   if (m === 'GET' && p === '/google/callback') return googleCallback(env, url);
   if (m === 'GET' && p === '/gmail/connect') return gmailConnect(env, url, req.headers.get('cf-connecting-ip') || 'local');
   if (m === 'GET' && p === '/gmail/callback') return gmailCallback(env, url);
@@ -633,11 +697,12 @@ async function route(req, env) {
     return json((await env.DB.prepare('SELECT * FROM dev_outbox ORDER BY at DESC LIMIT 20').all()).results);
   if (m !== 'POST') return json({ error: 'Not found.' }, 404);
   const body = await readJson(req);
-  if (p === '/pc/register') return json(await pcRegister(env, req.headers.get('cf-connecting-ip') || 'local'));
+  const ip = req.headers.get('cf-connecting-ip') || 'local'; // the PC's network: what its emails count against
+  if (p === '/pc/register') return json(await pcRegister(env, ip));
   const h = Object.hasOwn(ROUTES, p) && ROUTES[p];
   if (!h) return json({ error: 'Not found.' }, 404);
   const pc = await pcAuth(req, env);
-  return json(await h(env, body, { pc, origin: url.origin }));
+  return json(await h(env, body, { pc, ip, origin: url.origin, later: laterOf(exec) }));
 }
 
 // The tables are made on first use (src/schema.js), once per running copy of the Worker; a failure is tried again next time
@@ -647,8 +712,8 @@ function ensureSchema(env) {
 }
 
 export default {
-  async fetch(req, env) {
-    try { await ensureSchema(env); return await route(req, env); }
+  async fetch(req, env, exec) {
+    try { await ensureSchema(env); return await route(req, env, exec); }
     catch (e) {
       if (e instanceof HttpError) return json({ error: e.message, ...e.extra }, e.status);
       console.error(e?.stack || e);

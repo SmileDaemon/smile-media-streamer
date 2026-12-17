@@ -70,6 +70,48 @@ const webappSite = () => { try { const t = localStorage.getItem('svv-webapp-site
   })();
 })();
 
+// ---- new-episode notifications on the phone (Web Push; server.js pushNewEpisode, docs/app/sw.js) ----
+// The subscription has to be made by the website's web app (its own origin, where the notifications belong), so
+// "Get notifications on this phone" sends the phone there with #n=<this PC's public key and address>, and the web app
+// comes back here with #push=<the subscription>, which is stored for the signed-in account. Only when this page sent
+// the phone there: #n= carries a one-time state value kept here, and #push= has to bring it back, so a #push= link
+// made by someone else can't add their own subscription to whoever is signed in (and get their notifications).
+const PUSH_STATE = 'svv-webapp-push-state';
+const webappB64u = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+(function arrivePush() {
+  const m = /^#push=([A-Za-z0-9_-]{20,3000})$/.exec(location.hash);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  let sub = null;
+  let state = null; try { state = localStorage.getItem(PUSH_STATE); localStorage.removeItem(PUSH_STATE); } catch {} // one use
+  try { const j = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))); if (state && j.s === state) sub = { endpoint: String(j.e), keys: { p256dh: String(j.p), auth: String(j.a) } }; } catch {}
+  const tell = t => setTimeout(() => (typeof toast === 'function' ? toast(t) : alert(t)), 800); // after the page has drawn
+  if (!sub) return tell('That notification link didn’t work. Turn notifications on again from Settings → Your account.');
+  fetch('/api/webapp/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: sub }) })
+    .then(async r => {
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) { try { localStorage.setItem('svv-webapp-push', sub.endpoint); } catch {} return tell('New-episode notifications are on for this phone.'); }
+      tell(r.status === 401 ? 'Sign in first, then turn notifications on again from Settings → Your account.' : j.error || 'Notifications couldn’t be turned on.');
+    }).catch(() => tell('This PC didn’t answer.'));
+})();
+function webappPushRow() {
+  let mine = null; try { mine = localStorage.getItem('svv-webapp-push'); } catch {}
+  const row = el('div', { class: 'row' });
+  const draw = () => row.replaceChildren(mine
+    ? el('button', { class: 'btn small', type: 'button', text: 'Turn off notifications on this phone', onclick: async () => {
+      try { await api('/api/webapp/push', { method: 'POST', body: { remove: mine } }); } catch (e) { return toast(e.message); }
+      try { localStorage.removeItem('svv-webapp-push'); } catch {} mine = null; toast('Notifications are off for this phone.'); draw();
+    } })
+    : el('button', { class: 'btn small', type: 'button', text: 'Get new-episode notifications on this phone', onclick: async () => {
+      let r; try { r = await api('/api/webapp/push'); } catch (e) { return toast(e.message); }
+      const s = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+      try { localStorage.setItem(PUSH_STATE, s); } catch { return toast('This browser can’t keep the setting needed for that.'); }
+      location.href = `${webappSite()}#n=${webappB64u(JSON.stringify({ v: 1, k: r.publicKey, o: location.origin, s }))}`;
+    } }));
+  draw();
+  return row;
+}
+
 // ---- making a pairing (Settings → Your account) ----
 async function renderWebappPair() {
   const acct = state?.account;
@@ -104,7 +146,9 @@ async function renderWebappPair() {
     el('p', { class: 'muted small', text: 'Watch on an iPhone or iPad without installing an app: the website’s web app opens your library from this PC. It works on your home network, or anywhere with Tailscale on the phone.' }),
     el('div', { class: 'row' }, btn), out,
     // on the iPhone or iPad itself (Safari or the Home Screen web app, no app bridge): what works without the app
-    ...(webappIos() && !window.android ? [el('p', { class: 'muted small', text: 'On this iPhone or iPad without the app: playback, the lock-screen controls and ⬇ Download (saved to Files) work. New-episode notifications, saving shows for offline in the background and waking the PC (Wake-on-LAN) need the app.' })] : []));
+    ...(webappIos() && !window.android ? [
+      el('p', { class: 'muted small', text: 'On this iPhone or iPad without the app: playback, the lock-screen controls, ⬇ Download (saved to Files) and new-episode notifications (from the Home Screen web app, iOS 16.4 or later) work. Saving shows for offline in the background and waking the PC (Wake-on-LAN) need the app.' }),
+      webappPushRow()] : []));
 }
 {
   const sets = openSettings;

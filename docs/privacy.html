@@ -32,7 +32,7 @@
 
 <main id="main" class="legal">
   <h1>Privacy Policy</h1>
-  <p class="updated">Effective December 15, 2026</p>
+  <p class="updated">Effective December 16, 2026</p>
 
   <div class="summary">
     <ul>
@@ -67,7 +67,7 @@
 
   <h2 id="scope">2. What this policy covers</h2>
   <ul>
-    <li><b>The app</b>: Smile Media Streamer for Windows, and the Android app and web pages it serves to your phones, tablets, TVs and other computers.</li>
+    <li><b>The app</b>: Smile Media Streamer for Windows, the Android and iOS apps, and the web pages it serves to your phones, tablets, TVs and other computers.</li>
     <li><b>The login service</b>: the optional “sign in with your email or Google” service.</li>
     <li><b>This website</b>: these pages, including the download page.</li>
   </ul>
@@ -83,10 +83,11 @@
       <tr><td>Your library</td><td>Folder locations, file names, tags, titles, thumbnails, and movie, show and book info looked up online.</td></tr>
       <tr><td>Sign-in history</td><td>The last 50 sign-ins for each account: when, whether it worked, the device's network address and browser, and where it came from (this PC, home network or Tailscale).</td></tr>
       <tr><td>Settings and logs</td><td>Settings, including any API keys you enter, and a log of recent messages and errors (kept to about 2 MB).</td></tr>
+      <tr><td>Phone notifications</td><td>Only for phones you turn on new-episode notifications for: each phone's push address and keys (up to five per account), and the PC's own key for signing notifications.</td></tr>
     </tbody>
   </table>
   <p>Account data, sign-in history, settings and backups are encrypted with AES-256-GCM. The encryption key is protected by Windows for your Windows account. The login data (<code>users.json</code> and <code>vault.json</code>, a few KB) is kept in <code>%APPDATA%\Smile Video Viewer</code> so accounts survive reinstalling the app; everything else stays in the app's folder.</p>
-  <p><b>Other devices.</b> When you watch on a phone, tablet, TV or another computer, it talks to your PC directly over your home network or Tailscale. Those devices keep a sign-in cookie, some preferences and, if you choose, videos saved for offline viewing in their browser or the Android app.</p>
+  <p><b>Other devices.</b> When you watch on a phone, tablet, TV or another computer, it talks to your PC directly over your home network or Tailscale. Those devices keep a sign-in cookie, some preferences and, if you choose, videos saved for offline viewing in their browser or the Android or iOS app.</p>
   <p><b>Between your devices and PCs.</b> Features such as Linked PCs, guest passes, Watch together, casting and “continue on another device” send information directly between devices you set up or link. It doesn't pass through us.</p>
 
   <h2 id="services">4. Online services the app uses</h2>
@@ -104,6 +105,7 @@
       <tr><td><a href="https://trakt.tv/privacy">Trakt</a></td><td>Only if you link your Trakt account</td><td>Movies and episodes you finish, and your star ratings. Adult videos are never sent.</td></tr>
       <tr><td><a href="https://theporndb.net">ThePornDB</a></td><td>Only for Adult section info, only if an adult admin adds a token</td><td>Titles of videos in the Adult section</td></tr>
       <tr><td><a href="https://policies.google.com/privacy">YouTube</a></td><td>Playing a trailer</td><td>The trailer is shown in YouTube's privacy-enhanced player (youtube-nocookie.com). Google may receive your IP address and set cookies once it plays.</td></tr>
+      <tr><td>Your phone's push service (<a href="https://www.apple.com/legal/privacy/">Apple's</a>, for the iPhone web app)</td><td>Only if you turn on new-episode notifications on a phone</td><td>A notice when a show you watch gets a new episode (the show, and the episode's number and title), encrypted for that phone so the push service can't read it. Only for shows matched online: home videos are never included.</td></tr>
       <tr><td><a href="https://tailscale.com/privacy-policy">Tailscale</a></td><td>Only if you use it, for watching away from home</td><td>Handled by Tailscale's own software and account</td></tr>
       <tr><td>Repositories an admin adds</td><td>Only when a repository is added or refreshed, the reader starts, its icons are shown, or someone downloads a file from it</td><td>Requests for the repository's list, icons and files</td></tr>
       <tr><td>The sites of reader extensions</td><td>Only if an admin sets up the reader (which downloads Suwayomi once, from its publisher's release page) and adds extensions, and only for what someone opens</td><td>The requests each extension makes to its site for the lists, titles and pages being read</td></tr>
@@ -152,6 +154,7 @@
   <p>The download page asks our hosting provider, from your browser, which version is newest, and remembers the answer in your browser's session storage until you close the tab.</p>
   <p>The <a href="account.html">Account</a> page talks only to our login service (section 5), from your browser. Your password is stretched in your browser before it is sent, and your sign-in is kept in the tab's session storage, not in a cookie, until you sign out or close the tab.</p>
   <p>The <a href="app/">iPhone web app</a> opens the library on your own PC and does nothing until you pair it with that PC. On your phone, in the web app's own storage, it keeps your PC's name and addresses, which address it opened last, when you paired it, and the first 12 characters of up to 20 pairing codes already used, which no longer work. The pairing code from the QR code works once, for 10 minutes, and making a new QR code stops the old one. The code travels in the part of the address after “#”, which browsers don't send, so nothing from pairing reaches this website or our hosting provider. The link that opened the web app still contains the code after it stops working: in the Home Screen icon's start address, and possibly in Safari's history. The web app only opens home-network or Tailscale addresses, and a new pairing waits for you to tap Open. After that, your PC signs the phone in as described in section 3, directly between the phone and the PC. “Forget this PC” in the web app removes the PC's name and addresses from the phone.</p>
+  <p>If you turn on new-episode notifications (Settings → Your account, on the phone), the web app asks for the phone's permission and passes the phone's push address to your PC, which then sends the notifications itself (section 4). The web app only shows them. “Forget this PC” also turns them off on the phone.</p>
 
   <h2 id="sharing">8. Selling and sharing</h2>
   <p>We don't sell personal information, share it for advertising, or use it to build profiles of you. We only disclose information to the service providers named above, or if the law requires it.</p>
@@ -166,6 +169,7 @@
   <ul>
     <li><b>Data on your PC:</b> you control it. Change or delete accounts in Settings → Users, clear your history in 🕘 History, or delete the app's data folder to remove everything.</li>
     <li><b>Online lookups:</b> remove an API key, unlink Trakt, or untick the features you don't want, and the app stops contacting that service.</li>
+    <li><b>Notifications:</b> “Turn off notifications on this phone” in Settings → Your account, turning off New-episode alerts in Settings → Notifications, or signing out on the phone stops them, and your PC deletes the push address. You can also turn them off in the iPhone's Settings → Notifications.</li>
     <li><b>Login service account:</b> you can change your username and password, link or unlink Google, or delete the account yourself on the <a href="account.html">Account</a> page, or ask us to see, correct or delete it. We delete the account together with its codes, lockout counters and sign-ins.</li>
   </ul>
   <p>Depending on where you live (for example under the GDPR in the EU and UK, or under California law), you may have rights to access, correct, delete or export your personal information and to object to or restrict how it is used. For the login service we rely on providing the service you asked for, and on our legitimate interest in keeping it secure. You can also complain to your local data protection authority.</p>

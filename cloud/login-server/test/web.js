@@ -13,7 +13,9 @@ const uniq = crypto.randomBytes(4).toString('hex');
 let ipN = 0; const newIp = () => `203.0.113.${(crypto.randomBytes(1)[0] % 200) + 20 + (ipN++ % 30)}`;
 let IP = newIp();
 
+let lastPost = 0; // when the last POST went out (lastCode)
 async function web(path, body, { token, origin = SITE, ip = IP, method = 'POST', headers = {} } = {}) {
+  if (method === 'POST') lastPost = Date.now();
   const r = await fetch(BASE + path, { method, redirect: 'manual', headers: { 'content-type': 'application/json',
     ...(origin ? { origin } : {}), 'cf-connecting-ip': ip, ...(token ? { authorization: 'Bearer ' + token } : {}), ...headers },
     body: method === 'POST' ? JSON.stringify(body || {}) : undefined });
@@ -21,6 +23,7 @@ async function web(path, body, { token, origin = SITE, ip = IP, method = 'POST',
   return { status: r.status, j: j || {}, text, headers: r.headers };
 }
 async function pc(path, body, auth) {
+  if (body !== undefined) lastPost = Date.now();
   const r = await fetch(BASE + path, { method: body === undefined ? 'GET' : 'POST', redirect: 'manual',
     headers: { 'content-type': 'application/json', ...(auth ? { authorization: auth } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await r.text(); let j = null; try { j = JSON.parse(text); } catch {}
@@ -33,9 +36,15 @@ function stretch(password, salt, kdf = 'scrypt:32768:8:1') {
 }
 const newSalt = () => crypto.randomBytes(16).toString('hex');
 async function keyFor(identifier, password, opts) { const s = await web('/web/salt', { identifier }, opts); return stretch(password, s.j.salt, s.j.kdf); }
+// The code in the newest email to that address. Some go out just after the answer (sendLater in src/index.js), so it
+// waits up to about 2 seconds for one sent since the last POST, then takes the newest there is.
 async function lastCode(to) {
-  const r = await pc('/dev/outbox');
-  const m = (r.j || []).find(x => x.to_addr === to);
+  let m;
+  for (let i = 0; i < 30; i++) {
+    m = ((await pc('/dev/outbox')).j || []).find(x => x.to_addr === to);
+    if (m && m.at >= lastPost - 20) break;
+    await new Promise(r => setTimeout(r, 50));
+  }
   return m ? (/\b(\d{6})\b/.exec(m.body) || [])[1] : null;
 }
 let nextIdToken = null;

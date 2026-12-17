@@ -25,6 +25,7 @@ const tvLib = require('./lib/tvstream');
 const remoteLib = require('./lib/remote');
 const totpLib = require('./lib/totp');       // two-step sign-in codes
 const ratingsLib = require('./lib/ratings'); // age ratings for kids profiles
+const webpush = require('./lib/webpush');    // the iPhone web app's new-episode notifications
 const PKG_VERSION = (() => { try { return require('./package.json').version; } catch { return '0.0.0'; } })();
 
 const PORT = +process.env.PORT || 8420;
@@ -221,6 +222,52 @@ const sessions = new Map(); // token -> { user, expires }
 const webappPairs = new Map();
 const dropWebappPairs = user => { for (const [k, v] of webappPairs) if (v.user === user) webappPairs.delete(k); }; // with its sign-outs
 const webappKey = secret => (typeof secret === 'string' && /^[A-Za-z0-9_-]{43}$/.test(secret) ? crypto.createHash('sha256').update(secret).digest('hex') : null);
+// The iPhone web app's new-episode notifications (Web Push, lib/webpush.js; docs/app/sw.js shows them). Each user's
+// phones are in userdata[user].webPush = [{ endpoint, p256dh, auth, session (sha256 of the sign-in that added it),
+// created }]; this PC's VAPID keys are in security.json (encrypted, in the data folder). Sent for the same new-episode
+// notices as the Android app's /api/alerts, but only for shows matched online: home videos never leave this PC.
+const PUSH_TEST_ORIGIN = process.env.SVV_TEST_PUSH_ORIGIN ? new URL(process.env.SVV_TEST_PUSH_ORIGIN).origin : null; // tests only: a local mock push service
+const PUSH_SUBJECT = 'https://smiledaemon.github.io/smile-media-streamer/';
+function vapidKeys() {
+  if (!webpush.validVapid(security.webpush)) { security.webpush = webpush.generateVapidKeys(); save('security.json', security); }
+  return security.webpush;
+}
+const tokenHash = t => crypto.createHash('sha256').update(String(t)).digest('hex');
+function dropPush(user, keep) { // keep(sub) -> false removes it
+  const d = userdata[user]; if (!d?.webPush?.length) return 0;
+  const before = d.webPush.length; d.webPush = d.webPush.filter(keep);
+  if (d.webPush.length !== before) save('userdata.json', userdata);
+  return before - d.webPush.length;
+}
+const pushAlertsOff = user => userdata[user]?.prefs?.newEpisodeAlerts === false && dropPush(user, () => false);
+// matched online (a TMDB, MyAnimeList or Adult-source id in the info cache), as lib/peers.js matchOf(): fail closed
+function matchedOnline(v) {
+  let c; try { c = extrasCtx.infoCached(v); } catch { return false; }
+  if (!c || c.miss) return false;
+  const id = c.source === 'mal' ? c.malId : c.source === 'porndb' ? c.pdbId : c.tmdbId;
+  return id != null && String(id).trim() !== '' && String(id) !== '0';
+}
+// called with each 'newepisode' event (lib/library-extras.js checkNewEpisodes, through extrasCtx.sendTo below)
+async function pushNewEpisode(pred, notice) {
+  const v = getVideo(notice?.id);
+  if (!v || meta[v.id]?.hidden || !matchedOnline(v)) return;
+  const cut = (s, n) => String(s || '').slice(0, n);
+  const code = cut(notice.code, 40), title = cut(notice.title, 160);
+  const b = title && (!code || !title.includes(code)) ? [code, title].filter(Boolean).join(' · ') : ['New episode', code].filter(Boolean).join(' · '); // the file's own name already has the code in it
+  const payload = { t: cut(notice.show, 120) || 'New episode', b, tag: cut(v.id, 80) };
+  for (const user of Object.keys(users)) {
+    const d = userdata[user];
+    if (!d?.webPush?.length || !pred({ user })) continue;
+    if (pushAlertsOff(user) || !extrasCtx.userCanSee(user, v)) continue; // Adult locked, kids' limits: as the Android app's /api/alerts
+    const gone = new Set();
+    for (const s of [...d.webPush]) {
+      const r = await webpush.send(s, payload, vapidKeys(), { subject: PUSH_SUBJECT, testOrigin: PUSH_TEST_ORIGIN });
+      if (r.status === 404 || r.status === 410) gone.add(s.endpoint); // unsubscribed, or the app was removed from the phone
+      else if (!(r.status >= 200 && r.status < 300)) console.warn(`[webpush] ${new URL(s.endpoint).hostname} answered ${r.status || r.error}`);
+    }
+    if (gone.size) dropPush(user, s => !gone.has(s.endpoint));
+  }
+}
 function createSession(user, req) {
   const token = crypto.randomBytes(32).toString('hex');
   sessions.set(token, { user, expires: Date.now() + SESSION_MS, lastActive: Date.now(), adultUnlocked: false,
@@ -754,7 +801,7 @@ async function handle(req, res) {
     return finishSignin(req, res, pr.user, 'iPhone web app pairing');
   }
   if (p === '/api/logout' && method === 'POST') {
-    const s = getSession(req); if (s) sessions.delete(s.token);
+    const s = getSession(req); if (s) { sessions.delete(s.token); dropPush(s.user, x => x.session !== tokenHash(s.token)); } // that phone's notifications too
     return send(res, 200, { ok: true }, { 'Set-Cookie': cookie(req, '', 0) });
   }
   // Second step of a sign-in from another device: the authenticator code, or one of the recovery codes.
@@ -865,7 +912,7 @@ async function handle(req, res) {
   if (await family.handle(req, res, { url, p, method, session })) return; // screen time (gates the media routes for kids), playlists, guest passes
   if (await watching.handle(req, res, { url, p, method, session })) return;
   if (await maintenance.handle(req, res, { url, p, method, session })) return;
-  if (await libraryExtras.handle(req, res, { url, p, method, session })) return; // lib/library-extras.js
+  if (await libraryExtras.handle(req, res, { url, p, method, session })) { if (p === '/api/library/notices') pushAlertsOff(session.user); return; } // lib/library-extras.js; alerts off drops the iPhone's notifications
   if (await calendar.handle(req, res, { url, p, method, session })) return; // lib/calendar.js (upcoming episodes)
   if (await trakt.handle(req, res, { url, p, method, session })) return; // lib/trakt.js (Trakt, Letterboxd export)
   if (await peers.handle(req, res, { url, p, method, session })) return; // lib/peers.js (other PCs' libraries)
@@ -1122,6 +1169,7 @@ async function handle(req, res) {
     Object.assign(users[session.user], await hashPassword(next)); save('users.json', users);
     for (const [t, s] of sessions) if (s.user === session.user && t !== session.token) sessions.delete(t); // sign out other devices
     dropWebappPairs(session.user); // and iPhone web app pairings not used yet
+    dropPush(session.user, x => x.session === tokenHash(session.token)); // and the other devices' new-episode notifications
     return send(res, 200, { ok: true });
   }
   if (p === '/api/users' && method === 'GET') {
@@ -1169,7 +1217,7 @@ async function handle(req, res) {
     }
     if (body.reset2fa) { delete u.totp; delete u.totpPending; } // admin: they lost their phone
     if (body.password && cloudLogin.on() && (u.cloud || u.invite)) return send(res, 400, { error: 'They sign in through the login server: Forgot password on the sign-in screen sets a new one.' });
-    if (body.password) { const e = validatePassword(body.password); if (e) return send(res, 400, { error: e }); Object.assign(u, await hashPassword(body.password)); for (const [t, x] of sessions) if (x.user === m[1]) sessions.delete(t); dropWebappPairs(m[1]); }
+    if (body.password) { const e = validatePassword(body.password); if (e) return send(res, 400, { error: e }); Object.assign(u, await hashPassword(body.password)); for (const [t, x] of sessions) if (x.user === m[1]) sessions.delete(t); dropWebappPairs(m[1]); dropPush(m[1], () => false); }
     save('users.json', users);
     return send(res, 200, { ok: true });
   }
@@ -1262,7 +1310,27 @@ async function handle(req, res) {
     let n = 0;
     for (const [t, x] of sessions) if (x.user === session.user && t !== session.token) { sessions.delete(t); n++; }
     dropWebappPairs(session.user); // iPhone web app pairings not used yet
+    dropPush(session.user, x => x.session === tokenHash(session.token)); // and the other devices' notifications
     return send(res, 200, { signedOut: n });
+  }
+  // The iPhone web app's new-episode notifications (see pushNewEpisode above). The phone subscribes on the website's
+  // web app (docs/app/, its own origin) and brings the subscription here in the address fragment (public/webapp.js).
+  if (p === '/api/webapp/push' && method === 'GET') {
+    pushAlertsOff(session.user);
+    return send(res, 200, { publicKey: vapidKeys().publicKey, devices: (ud(session.user).webPush || []).length, enabled: ud(session.user).prefs.newEpisodeAlerts !== false });
+  }
+  if (p === '/api/webapp/push' && method === 'POST') {
+    if (session.user === 'guest' || !users[session.user]) return send(res, 403, { error: 'Sign in to your own account first.' });
+    const body = await readJson(req).catch(() => ({}));
+    if (body.remove) return send(res, 200, { removed: dropPush(session.user, x => x.endpoint !== String(body.remove)) });
+    const sub = webpush.cleanSubscription(body.subscription, PUSH_TEST_ORIGIN);
+    if (!sub) return send(res, 400, { error: 'That isn’t a notification subscription from this phone’s browser.' });
+    for (const u of Object.keys(userdata)) if (u !== session.user) dropPush(u, x => x.endpoint !== sub.endpoint); // the phone switched accounts
+    const d = ud(session.user);
+    d.webPush = [...(d.webPush || []).filter(x => x.endpoint !== sub.endpoint), { ...sub, session: tokenHash(session.token), created: Date.now() }].slice(-5);
+    d.prefs.newEpisodeAlerts = true; // asking for them on the phone turns them on
+    save('userdata.json', userdata);
+    return send(res, 200, { ok: true, devices: d.webPush.length });
   }
   if ((p === '/api/2fa/setup' || p === '/api/2fa/disable' || p === '/api/2fa/recovery' || p === '/api/account/switch-pin') && method === 'POST') {
     const body = await readJson(req), u = users[session.user];
@@ -2203,7 +2271,8 @@ function selfRequest(user, method, urlPath, body) {
   });
 }
 const extrasCtx = {
-  send, readJson, getVideo, canSee, sendTo, clients: connectedClients, meta, save, ud, userdata, config, getFfmpeg, DATA, mediaInfo,
+  send, readJson, getVideo, canSee, clients: connectedClients,
+  sendTo: (pred, type, data) => { sendTo(pred, type, data); if (type === 'newepisode') pushNewEpisode(pred, data).catch(e => console.warn('[webpush]', e.message)); }, meta, save, ud, userdata, config, getFfmpeg, DATA, mediaInfo,
   canEditShared, isAdmin, broadcast, broadcastSeen, onBroadcast, selfRequest, allVideos: () => [...library.values()], dirs: () => config.dirs || [],
   canSeeId: (session, id) => { const v = getVideo(id); return !!(v && canSee(session, v)); },
   titleOf: v => meta[v.id]?.title || v.parsed?.display || v.name,

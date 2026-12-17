@@ -14,7 +14,7 @@
 (function () {
   const KEY = 'sms-webapp-pc', USED = 'sms-webapp-used';
   const $ = s => document.querySelector(s);
-  const show = id => { for (const s of ['unpaired', 'install', 'paired']) $('#' + s).hidden = s !== id; };
+  const show = id => { for (const s of ['unpaired', 'install', 'paired', 'notify']) $('#' + s).hidden = s !== id; };
   const store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
   const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -84,12 +84,67 @@
     setTimeout(() => open(pc, guess, secret), 900);
   }
 
+  // ---- new-episode notifications (Web Push) ----
+  // The PC's page (public/webapp.js) sends the phone here with #n=<base64url JSON { v, k: the PC's VAPID public key,
+  // o: the PC address it came from }>. Only an address of the PC this app is paired with is accepted. A tap asks for
+  // permission and subscribes (sw.js shows the notifications), then the subscription goes back to that address in
+  // the fragment (#push=…), where the signed-in page stores it for this account. The PC sends the pushes itself.
+  const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  function parseNotify(hash, pc) {
+    const m = /^#n=([A-Za-z0-9_-]{20,1000})$/.exec(hash || '');
+    if (!m || !pc?.addresses) return null;
+    try {
+      const j = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')));
+      const o = new URL(String(j.o)).origin;
+      if (j.v !== 1 || !pc.addresses.includes(o) || typeof j.k !== 'string' || unb64u(j.k).length !== 65) return null;
+      if (typeof j.s !== 'string' || !/^[0-9a-f]{32}$/.test(j.s)) return null; // the PC page's one-time state, handed back
+      return { key: j.k, origin: o, state: j.s };
+    } catch { return null; }
+  }
+  const pushable = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  function notifySetup(pc, n) {
+    show('notify');
+    for (const x of document.querySelectorAll('.pc-name')) x.textContent = pc.name;
+    const status = $('#notifyStatus'), on = $('#notifyOn');
+    const say = (t, err) => { status.textContent = t; status.className = err ? 'error' : 'muted'; };
+    $('#notifyBack').onclick = () => { location.href = n.origin + '/'; };
+    on.hidden = false; say('');
+    if (iOS && !standalone) { on.hidden = true; return say('Open Smile Media from your Home Screen first: a Safari tab can’t get notifications.', true); }
+    if (!pushable()) { on.hidden = true; return say('This browser can’t get notifications. On an iPhone or iPad that needs iOS 16.4 or later, in the Home Screen app.', true); }
+    if (Notification.permission === 'denied') { on.hidden = true; return say('Notifications are blocked for Smile Media. Turn them on in the iPhone’s Settings → Notifications → Smile Media, then try again.', true); }
+    on.onclick = async () => {
+      on.disabled = true;
+      try {
+        if (await Notification.requestPermission() !== 'granted') { on.disabled = false; return say('Notifications weren’t allowed.', true); }
+        say('Turning them on…');
+        await navigator.serviceWorker.register('sw.js');
+        const reg = await navigator.serviceWorker.ready;
+        let sub = await reg.pushManager.getSubscription();
+        const k = sub?.options?.applicationServerKey;
+        if (sub && (!k || b64u(k) !== n.key)) { await sub.unsubscribe(); sub = null; } // made for another PC
+        sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(n.key) });
+        const j = sub.toJSON();
+        pc.last = n.origin; store.set(KEY, pc);
+        say(`Telling ${pc.name}…`);
+        location.href = n.origin + '/#push=' + b64u(new TextEncoder().encode(JSON.stringify({ e: j.endpoint, p: j.keys.p256dh, a: j.keys.auth, s: n.state })));
+      } catch (e) { on.disabled = false; say('That didn’t work: ' + (e && e.message || e), true); }
+    };
+  }
+  async function unsubscribe() { try { const r = await navigator.serviceWorker?.getRegistration(); const s = await r?.pushManager.getSubscription(); await s?.unsubscribe(); } catch {} }
+
   // ---- start ----
-  $('#forget').onclick = () => { if (confirm('Forget this PC? You can pair again from the desktop app.')) { try { localStorage.removeItem(KEY); } catch {} history.replaceState(null, '', location.pathname); show('unpaired'); } };
+  $('#forget').onclick = () => { if (confirm('Forget this PC? You can pair again from the desktop app.')) { try { localStorage.removeItem(KEY); } catch {} unsubscribe(); history.replaceState(null, '', location.pathname); show('unpaired'); } };
   $('#pasteForm').onsubmit = e => { e.preventDefault(); const u = $('#pasteLink').value.trim(); const i = u.indexOf('#'); if (i >= 0) { history.replaceState(null, '', location.pathname + u.slice(i)); start(); } else $('#pasteLink').setCustomValidity('That isn’t a pairing link.'); };
   $('#pasteLink').oninput = e => e.target.setCustomValidity('');
 
   function start() {
+    if (/^#n=/.test(location.hash)) { // from the PC's page: turn on notifications (not a pairing)
+      const saved = store.get(KEY), n = parseNotify(location.hash, saved);
+      history.replaceState(null, '', location.pathname);
+      if (n) return notifySetup(saved, n);
+      return saved?.addresses?.length ? connect(saved, null) : show('unpaired');
+    }
     const p = parse(location.hash);
     if (p) {
       const pc = { name: p.name, addresses: p.addresses, last: (store.get(KEY) || {}).last || null, pairedAt: Date.now() };
