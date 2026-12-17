@@ -32,7 +32,7 @@ async function onAppStart() {
   $('#search').placeholder = 'Search…   tag:comedy   is:unwatched   rating>=4   longer:90m   added<7d';
   $('#search').title = SEARCH_HELP;
   startIdleWatch();
-  if (isAdminUser()) checkForUpdate();
+  checkForUpdate(); // also shows "What's new" once after an update
   if (!window.desktop?.isDesktop && window.OfflineStore?.supported) { window.OfflineStore.register(); syncOfflinePositions(); }
 }
 async function signOut(reason) {
@@ -768,7 +768,8 @@ function renderSettingsExtras() {
   $('#subLang').value = prefs.subLang || '';
   $('#hoverPreview').checked = prefs.hoverPreview !== false;
   const themeRadio = $(`#themePick input[value="${window.theme?.mode || 'night'}"]`); if (themeRadio) themeRadio.checked = true;
-  $('#versionLine').textContent = `Smile Media Streamer ${state.version || ''} · signed in as ${state.user} (${a.role || 'standard'})`;
+  $('#versionLine').replaceChildren(`Smile Media Streamer ${state.version || ''} · signed in as ${state.user} (${a.role || 'standard'}) · `,
+    el('a', { href: BUG_REPORT_URL, target: '_blank', rel: 'noopener noreferrer', text: 'Report a bug' })); // opens in the system browser (desktop: electron/main.js setWindowOpenHandler)
   if (isAdminUser()) { loadTmdbStatus(); renderNetwork(); renderUpdate(); }
 }
 const pinRemoveBtn = el('button', { class: 'btn ghost small hidden', type: 'button', text: 'Remove PIN', onclick: async () => {
@@ -998,31 +999,113 @@ $('#restoreFile').addEventListener('change', async e => {
 });
 
 // ---- updates ----
+// Where bug reports go (Settings, next to the version). If the source repository goes private, point this at the public one.
+const BUG_REPORT_URL = 'https://github.com/SmileDaemon/smile-media-streamer/issues/new?template=bug_report.yml';
 async function renderUpdate(info) {
   let r = info;
   if (!r) { try { r = await api('/api/update/check'); } catch (e) { r = { error: e.message }; } }
   $('#updFeed').value = r.feed || '';
+  const from = r.source === 'github' ? ' Updates come from the Smile Media Streamer releases on GitHub; to use your own source instead, enter a shared folder or a web address with a latest.json file.' : '';
   $('#updStatus').textContent = !r.configured ? `You have version ${state.version}. To get updates automatically, enter where new versions are published (a shared folder or a web address with a latest.json file).`
-    : r.error ? `Couldn’t check for updates: ${r.error}`
-    : r.newer ? `Version ${r.latest} is available (you have ${r.current}).${r.notes ? ' ' + r.notes : ''}` : `You’re up to date (version ${r.current}).`;
+    : r.error ? `Couldn’t check for updates: ${r.error}${from}`
+    : (r.newer ? `Version ${r.latest} is available (you have ${r.current}).` : `You’re up to date (version ${r.current}).`) + from;
   showUpdateBanner(r);
 }
 $('#updForm').addEventListener('submit', async e => {
   e.preventDefault(); $('#updMsg').textContent = '';
   try { renderUpdate(await api('/api/update/config', { method: 'POST', body: { feed: $('#updFeed').value } })); } catch (x) { $('#updMsg').textContent = x.message; }
 });
-async function checkForUpdate() { try { showUpdateBanner(await api('/api/update/check')); } catch {} }
+// The update check runs for everyone: admins get the banner (and can install), others a one-time note per version.
+// Release notes come from outside (GitHub or the update feed), so they're only ever set as text: never as HTML.
+async function checkForUpdate() {
+  const shown = await showWhatsNew();
+  let r; try { r = await api('/api/update/check'); } catch { return; }
+  if (isAdminUser()) return showUpdateBanner(r);
+  if (!r?.newer || shown) return;
+  const KEY = 'sms-update-noted';
+  let noted = ''; try { noted = localStorage.getItem(KEY) || ''; } catch {}
+  if (noted === r.latest || !(await noDialogOpen()) || !state.user) return;
+  try { localStorage.setItem(KEY, r.latest); } catch {}
+  updateDialog(r, false);
+}
 function showUpdateBanner(r) {
   const b = $('#updateBanner');
   b.classList.toggle('hidden', !r?.newer);
   if (!r?.newer) return;
-  b.textContent = `⬆ Update to ${r.latest}`; b.title = r.notes || '';
-  b.onclick = async () => {
-    if (window.desktop?.installUpdate) {
-      if (!confirm(`Install Smile Media Streamer ${r.latest} now?\n\nThe app will close and the new version will be installed.`)) return;
-      try { const res = await window.desktop.installUpdate({ setup: r.setup, portable: r.portable, version: r.latest }); if (res?.message) alert(res.message); }
-      catch (x) { toast(x.message || String(x)); }
-    } else if (/^https?:/i.test(r.setup || '')) window.open(r.setup, '_blank', 'noopener');
-    else toast(`The new version is at: ${r.setup || r.portable}`);
+  b.textContent = `⬆ Update to ${r.latest}`; b.title = shortNotes(r.notes);
+  b.onclick = () => updateDialog(r, true);
+}
+async function installUpdate(r) {
+  if (window.desktop?.installUpdate) {
+    if (!confirm(`Install Smile Media Streamer ${r.latest} now?\n\nThe app will close and the new version will be installed.`)) return;
+    try { const res = await window.desktop.installUpdate({ setup: r.setup, portable: r.portable, version: r.latest }); if (res?.message) alert(res.message); }
+    catch (x) { toast(x.message || String(x)); }
+  } else if (/^https:/i.test(r.setup || '')) window.open(r.setup, '_blank', 'noopener');
+  else toast(`The new version is at: ${r.setup || r.portable}`);
+}
+// The phone apps (Android, iPhone: body.android-app) and phone/tablet browsers only show where the update is: the
+// installer is a Windows .exe, useless on the phone, so it's installed on the PC (routine_iOS, 2026-12-17).
+const onPhone = () => document.body.classList.contains('android-app') || /Android|iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function updateDialog(r, admin) {
+  const canGet = admin && (r.setup || r.portable) && (window.desktop?.installUpdate || !onPhone());
+  modal(`Version ${r.latest} is available`,
+    el('p', { class: 'muted small', text: `You have version ${r.current}.` + (!admin ? ' Ask whoever runs Smile Media Streamer on the PC to install it.' : canGet ? '' : ' Install it on the PC: open Smile Media Streamer there and click ⬆ Update.') }),
+    r.notes ? notesView(r.notes) : null,
+    el('div', { class: 'motd-actions' },
+      canGet ? el('button', { class: 'btn primary', type: 'button', text: window.desktop?.installUpdate ? 'Install now' : 'Download', onclick: () => { closeModal(); installUpdate(r); } }) : null,
+      notesLink(r.url),
+      el('button', { class: 'btn ghost', type: 'button', text: canGet ? 'Later' : 'OK', onclick: closeModal })));
+}
+// "What's new": once per version on each device (this browser, the desktop window, the phone app), the first time it
+// opens after the PC updated. Shown only when there are notes for the running version.
+async function showWhatsNew() {
+  const KEY = 'sms-whatsnew-seen';
+  let w; try { w = await api('/api/whatsnew'); } catch { return false; }
+  if (!w?.version || !w.notes || state.setupWizard) return false;
+  let seen = ''; try { seen = localStorage.getItem(KEY) || ''; } catch {}
+  if (seen === w.version) return false;
+  if (!(await noDialogOpen()) || !state.user) return false; // another prompt is up for long: show it next time instead
+  try { localStorage.setItem(KEY, w.version); } catch {}
+  // a release text that starts with its own "What's new in X" heading would repeat the title
+  const notes = w.notes.replace(/^\s*#{1,6}\s+[^\n]*\b(what.?s new|v?\d+\.\d+\.\d+)\b[^\n]*\n/i, '');
+  // the phone apps have their own version number, so say whose version this is
+  modal(document.body.classList.contains('android-app') ? `What’s new on your PC (${w.version})` : `What’s new in ${w.version}`, notesView(notes),
+    el('div', { class: 'motd-actions' }, notesLink(w.url), el('button', { class: 'btn primary', type: 'button', text: 'Got it', onclick: closeModal })));
+  return true;
+}
+// These messages never open on top of another prompt (the birthday question, PIN, the setup wizard…): they wait,
+// up to two minutes, until no dialog is open. False if one is still open by then.
+async function noDialogOpen() {
+  for (let i = 0; i < 240; i++) {
+    await new Promise(r => setTimeout(r, 500));
+    if (i >= 3 && !document.querySelector('dialog[open]')) return true; // 2 s first, so the other start-up prompts (the birthday question opens after 0.8 s) go first, as signin.js whenFree
+  }
+  return false;
+}
+const notesLink = url => /^https:\/\/github\.com\//.test(url || '') ? el('a', { class: 'btn ghost', href: url, target: '_blank', rel: 'noopener noreferrer', text: 'Full notes' }) : null;
+const shortNotes = t => String(t || '').replace(/[#*_`>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+// Minimal markdown as DOM text: "#" headings, "-"/"*"/"1." list items, **bold**, `code`, [text](link) shown as its text.
+function notesView(text) {
+  const box = el('div', { class: 'motd-notes' });
+  let list = null;
+  const inline = s => {
+    const p = document.createDocumentFragment();
+    s = s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/<[^>]*>/g, '');
+    for (const part of s.split(/(\*\*[^*]+\*\*|`[^`]+`)/)) {
+      if (!part) continue;
+      if (/^\*\*.+\*\*$/.test(part)) p.append(el('strong', { text: part.slice(2, -2) }));
+      else if (/^`.+`$/.test(part)) p.append(el('code', { text: part.slice(1, -1) }));
+      else p.append(document.createTextNode(part));
+    }
+    return p;
   };
+  for (const raw of String(text).split('\n').slice(0, 120)) {
+    const line = raw.trim();
+    if (!line) { list = null; continue; }
+    const h = line.match(/^#{1,6}\s+(.*)$/), li = line.match(/^(?:[-*+]|\d+[.)])\s+(.*)$/);
+    if (li) { if (!list) box.append(list = el('ul')); const x = el('li'); x.append(inline(li[1])); list.append(x); continue; }
+    list = null;
+    const x = el(h ? 'h3' : 'p'); x.append(inline(h ? h[1] : line)); box.append(x);
+  }
+  return box;
 }

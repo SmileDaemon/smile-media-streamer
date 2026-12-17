@@ -192,9 +192,10 @@ async function renderTagSettings() {
       ...[['genres', 'Genres'], ['decade', 'Decade'], ['cast', 'Main actors']].map(([k, label]) =>
         el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: s.kinds?.[k] !== false, onchange: e => set({ kinds: { [k]: e.target.checked } }) }), ` ${label}`))) : null,
     s.enabled && s.kinds?.genres !== false ? el('p', { class: 'muted small', text: s.hasMalKey ? 'Anime gets its genres and themes from MyAnimeList (when you click “Look up every video”).' : 'Add a MyAnimeList Client ID (Settings → Movie & show info) to give anime its MyAnimeList genres and themes.' }) : null,
-    s.enabled ? el('button', { class: 'btn small', type: 'button', disabled: !s.hasKey || !!s.running, text: 'Look up every video and tag it now', title: s.hasKey ? 'Fetches missing movie & show info (a few minutes for a big library)' : 'Needs a TMDB API key', onclick: () => set({ lookUp: true }) }) : null,
+    s.enabled ? el('button', { class: 'btn small', type: 'button', disabled: !(s.hasKey || s.viaLogin) || !!s.running, text: 'Look up every video and tag it now', title: s.hasKey || s.viaLogin ? 'Fetches missing movie & show info (a few minutes for a big library)' : 'Needs a TMDB API key', onclick: () => set({ lookUp: true }) }) : null,
     s.running ? el('p', { class: 'muted small', text: `Working… ${s.running.done} of ${s.running.total}` }) : null,
-    !s.hasKey ? el('p', { class: 'muted small', text: 'Only videos that already have movie & show info get tags until a TMDB API key is added.' }) : null);
+    s.viaLogin ? el('p', { class: 'muted small', text: 'No TMDB API key on this PC: movie & show info comes through the login server (Settings → Account → Signing in).' })
+      : !s.hasKey ? el('p', { class: 'muted small', text: 'Only videos that already have movie & show info get tags until a TMDB API key is added.' }) : null);
 }
 
 // ---------------- events + start ----------------

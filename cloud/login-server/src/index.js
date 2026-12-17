@@ -11,8 +11,10 @@
 
 import { SCHEMA } from './schema.js';
 import { GMAIL_SCOPE, buildMessage, seal, unseal, accessToken, sendGmail } from './gmail.js';
+import { MEDIA_SCHEMA, mediaRoutes, refreshMedia } from './media.js'; // the shared media-info cache
 
 const VERSION = 1;
+const DAILY_CRON = '17 4 * * *';                 // wrangler.jsonc: the cleanup; any other cron there is the media refresh
 const KDF = 'scrypt:32768:8:1';                     // what the PC runs on the password (sent with each salt)
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const CODE_MINUTES = 15, FLOW_MINUTES = 10;
@@ -425,6 +427,7 @@ const ROUTES = {
     return { account: pub(a) };
   },
 };
+Object.assign(ROUTES, mediaRoutes({ limit, fail, networkOf })); // /media/get, /media/search, /media/put (src/media.js)
 
 // A "Continue with Google" flow. owner: the PC's id, or for the website "web|<hash of the page's bind secret>|<account
 // id to link Google to, or empty>"; a PC's id never contains "|", so neither side can collect the other's flows.
@@ -695,6 +698,22 @@ async function route(req, env, exec) {
   }
   if (m === 'GET' && p === '/dev/outbox' && env.DEV_OUTBOX === '1' && ['localhost', '127.0.0.1'].includes(url.hostname))
     return json((await env.DB.prepare('SELECT * FROM dev_outbox ORDER BY at DESC LIMIT 20').all()).results);
+  // tests only: the shared media info as stored, and making entries due or old (test/media.js)
+  if (p === '/dev/media' && env.DEV_OUTBOX === '1' && ['localhost', '127.0.0.1'].includes(url.hostname)) {
+    if (m === 'GET' && url.searchParams.get('dump') === '1') { // every table's rows, to check a search left nothing behind
+      const tables = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all()).results.map(r => r.name);
+      const out = {}; for (const t of tables) out[t] = (await env.DB.prepare(`SELECT * FROM "${t}"`).all()).results;
+      return json(out);
+    }
+    if (m === 'GET') return json((await env.DB.prepare('SELECT * FROM media_info ORDER BY source, kind, id').all()).results);
+    const b = await readJson(req), set = [];
+    if (Number.isFinite(b.due)) set.push(`due = ${Math.round(b.due)}`);
+    if (Number.isFinite(b.fetched)) set.push(`fetched = ${Math.round(b.fetched)}`);
+    if (Number.isFinite(b.lastHit)) set.push(`last_hit = ${Math.round(b.lastHit)}`);
+    if (b.clear) await env.DB.prepare('DELETE FROM media_info').run();
+    else if (set.length) await env.DB.prepare(`UPDATE media_info SET ${set.join(', ')} WHERE source = ?1 AND kind = ?2 AND id = ?3`).bind(String(b.source), String(b.kind), String(b.id)).run();
+    return json({ ok: true });
+  }
   if (m !== 'POST') return json({ error: 'Not found.' }, 404);
   const body = await readJson(req);
   const ip = req.headers.get('cf-connecting-ip') || 'local'; // the PC's network: what its emails count against
@@ -708,7 +727,7 @@ async function route(req, env, exec) {
 // The tables are made on first use (src/schema.js), once per running copy of the Worker; a failure is tried again next time
 let schemaReady = null;
 function ensureSchema(env) {
-  return schemaReady ||= env.DB.batch(SCHEMA.map(sql => env.DB.prepare(sql))).catch(e => { schemaReady = null; throw e; });
+  return schemaReady ||= env.DB.batch([...SCHEMA, ...MEDIA_SCHEMA].map(sql => env.DB.prepare(sql))).catch(e => { schemaReady = null; throw e; });
 }
 
 export default {
@@ -720,5 +739,10 @@ export default {
       return json({ error: 'The login server had a problem. Try again.' }, 500);
     }
   },
-  async scheduled(event, env) { await ensureSchema(env); await cleanup(env); },
+  // the daily cron cleans up; the other one refreshes the shared media info (src/media.js), a few entries each time
+  async scheduled(event, env) {
+    await ensureSchema(env);
+    if (event.cron === DAILY_CRON) await cleanup(env);
+    else console.log('media refresh', JSON.stringify(await refreshMedia(env)));
+  },
 };

@@ -271,3 +271,8 @@ section { padding: 90px 0; }
 .site-footer nav a:hover { color: var(--text); }
 .site-footer .credits { margin-top: 26px; font-size: 12.5px; color: #6f7789; max-width: 860px; }
 .site-footer .credits a { color: #8b93a5; }
+/* TMDB's API terms: their logo, smaller than ours, next to their exact notice */
+.site-footer .tmdb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 26px; font-size: 12.5px; color: #6f7789; max-width: 860px; }
+.site-footer .tmdb a { display: block; flex: none; }
+.site-footer .tmdb img { display: block; height: 14px; width: auto; }
+.site-footer .tmdb + .credits { margin-top: 10px; }

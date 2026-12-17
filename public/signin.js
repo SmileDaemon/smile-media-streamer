@@ -275,7 +275,18 @@ const signin = (() => {
       try { await api('/api/cloud/server', { method: 'POST', body: { url: url.value.trim() } }); toast('Login server saved'); renderBox(); renderUsers(); }
       catch (err) { m.textContent = err.message; }
     } }, el('label', { class: 'field' }, 'Login server (admins)', url), el('p', { class: 'muted small', text: status + (s.canSet ? '' : ' Change it on the PC itself.') }),
-      s.canSet ? el('button', { class: 'btn small', text: 'Save login server' }) : null, m);
+      s.canSet ? el('button', { class: 'btn small', text: 'Save login server' }) : null, m, s.url ? sharedInfoRow(s) : null);
+  }
+  // the shared movie & show info (lib/mediadb.js): only online IDs, or a title read from a file name, go to the login server
+  function sharedInfoRow(s) {
+    const m = el('span', { class: 'muted small' });
+    return el('div', { class: 'stack' },
+      el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: s.sharedInfo !== false, onchange: async e => {
+        m.textContent = '';
+        try { await api('/api/cloud/shared-info', { method: 'POST', body: { on: e.target.checked } }); toast(e.target.checked ? 'Sharing movie & show info' : 'Not sharing movie & show info'); }
+        catch (err) { e.target.checked = !e.target.checked; m.textContent = err.message; }
+      } }), ' Share movie & show info through the login server'),
+      el('p', { class: 'muted small', text: 'Movie, show and anime info is looked up once for everyone and kept on the login server by its TMDB or MyAnimeList number, so this PC makes fewer lookups and works without keys of its own. Without a key, titles read from file names are searched through the login server too (never for the Adult section). Nothing about who has or asked for a title is kept.' }), m);
   }
 
   // ---- adding people (admins): by the email or username they sign in with; kids get an optional PIN ----

@@ -390,9 +390,20 @@ ipcMain.handle('install-update', async (e, info) => {
   if (!portableDir) fs.mkdirSync(updDir, { recursive: true });
   const dest = portableDir ? path.join(portableDir, name) : path.join(updDir, name);
   if (/^https?:\/\//i.test(src)) {
-    const r = await fetch(src);
-    if (!r.ok) return { message: `Download failed (${r.status}).` };
-    fs.writeFileSync(dest + '.part', Buffer.from(await r.arrayBuffer()));
+    // From GitHub (the default source) the file must come from GitHub's own hosts over https and match the SHA-256
+    // GitHub lists for it (server.js assetSha) before it is saved or run. A feed set on this PC is trusted as it is.
+    const github = info.source === 'github', want = String((portableDir ? info.portableSha256 : info.setupSha256) || '').toLowerCase();
+    if (github && !/^[0-9a-f]{64}$/.test(want)) return { message: 'GitHub lists no checksum for this file, so it was not downloaded. Try again later.' };
+    let r; try { r = await fetch(src, { signal: AbortSignal.timeout(15 * 60e3) }); } catch (err) { return { message: 'Download failed: ' + err.message }; }
+    if (!r.ok) return { message: 'Download failed (' + r.status + ').' };
+    if (github) { // where the redirects ended up: github.com sends the file from *.githubusercontent.com
+      let at = null; try { at = new URL(r.url); } catch {}
+      const host = at ? at.hostname.toLowerCase() : '';
+      if (!at || at.protocol !== 'https:' || !(host === 'github.com' || host.endsWith('.githubusercontent.com'))) return { message: 'The download came from an unexpected address, so it was not saved.' };
+    }
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (want && require('crypto').createHash('sha256').update(buf).digest('hex') !== want) return { message: "The download doesn't match the checksum GitHub lists for it, so it was not saved or run. Try again later." };
+    fs.writeFileSync(dest + '.part', buf);
     fs.renameSync(dest + '.part', dest);
   } else {
     if (!fs.existsSync(src)) return { message: `Not found: ${src}` };

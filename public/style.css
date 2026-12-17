@@ -344,8 +344,20 @@ video::cue { font-size: calc(var(--cue-size, 1) * 22px); background: rgba(0,0,0,
 .allow-box, .allow-editor { margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
 .user-actions, .role-ctl { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
 .version-line { margin-top: 24px; text-align: right; }
+.sp-on .version-line { margin-top: 4px; text-align: left; } /* on its own About page */
+.credits p { margin: 6px 0; }
+.credits-logo { display: block; height: 14px; width: auto; margin: 10px 0 4px; }
 label.btn { display: inline-flex; align-items: center; }
 #updateBanner { animation: pulse 2s ease-in-out 3; }
+/* Update and "What's new" messages (features.js: updateDialog, showWhatsNew) */
+.motd-notes { max-height: min(55vh, 420px); overflow-y: auto; margin: 8px 0 4px; line-height: 1.5; overflow-wrap: anywhere; }
+.motd-notes h3 { font-size: 1rem; margin: 12px 0 4px; }
+.motd-notes p { margin: 6px 0; }
+.motd-notes ul { margin: 4px 0 8px; padding-left: 20px; }
+.motd-notes li { margin: 3px 0; }
+.motd-notes code { font-size: .9em; padding: 0 4px; border-radius: 4px; background: rgba(127,127,127,.15); }
+.motd-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+@media (max-width: 600px) { .motd-actions .btn { flex: 1 1 auto; min-height: 44px; } }
 @keyframes pulse { 50% { box-shadow: 0 0 0 4px rgba(var(--brand-rgb), .35); } }
 
 /* phones: details & playback bar */
@@ -897,3 +909,13 @@ body.is-kid #androidBox, body.is-kid #autoOfflineBox, body.is-kid #thisPhoneHead
 /* phones: the sign-in card ("Who’s watching?") stays inside a 320px screen; its grid column used to grow to the profile
    tiles’ widest layout (329px), so the whole page scrolled sideways, also under the pairing screen above */
 @media (max-width: 560px) { .auth { grid-template-columns: minmax(0, 1fr); } }
+/* phones: an admin's "⬆ Update to …" (features.js showUpdateBanner) is a ⬆ on the top bar's first row instead of a row of
+   its own (its full text stays the button's name); up to 380px the logo makes room for it. And the release notes keep
+   clear of the phone's floating scroll bar */
+@media (max-width: 560px) {
+  .topbar #updateBanner { position: relative; padding: 0; width: 42px; min-width: 42px; height: 42px; min-height: 42px; flex: none;
+    overflow: hidden; white-space: nowrap; color: transparent; } /* the text stays there (and read out), just unseen */
+  .topbar #updateBanner::before { content: '⬆'; content: '⬆' / ''; position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; color: #fff; }
+}
+@media (max-width: 380px) { .topbar:has(#updateBanner:not(.hidden)) .brand { display: none; } }
+@media (max-width: 600px) { .motd-notes { padding-right: 8px; } }

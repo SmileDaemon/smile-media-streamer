@@ -278,7 +278,7 @@ const accounts = (() => {
     const status = r.running ? `Looking up age ratings… ${r.done} of ${r.total}` :
       r.total ? `Last look-up: ${r.found} rating${r.found === 1 ? '' : 's'} found for ${r.total} title${r.total === 1 ? '' : 's'}.` : 'Age ratings are up to date.';
     box.replaceChildren(el('p', { class: 'muted small' },
-      `Kids profiles only see videos rated at or under their limit (US ratings from TMDB / MyAnimeList). ${r.hasKey ? '' : 'Add a TMDB key below so movies and shows get their ratings. '}${status}${r.error ? ' (' + r.error + ')' : ''} `,
+      `Kids profiles only see videos rated at or under their limit (US ratings from TMDB / MyAnimeList). ${r.hasKey ? '' : r.viaLogin ? 'No TMDB key on this PC: ratings come through the login server (Settings → Account → Signing in). ' : 'Add a TMDB key below so movies and shows get their ratings. '}${status}${r.error ? ' (' + r.error + ')' : ''} `,
       'Home videos can be given a rating by hand: select them and use “Age rating…”. ',
       r.running ? null : el('button', { class: 'btn ghost small', type: 'button', text: 'Look up now', onclick: async () => { await api('/api/ratings', { method: 'POST', body: {} }); setTimeout(renderRatings, 1500); } })));
     if (r.running) setTimeout(() => { if ($('#settings').open) renderRatings(); }, 3000);

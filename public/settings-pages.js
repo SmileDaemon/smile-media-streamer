@@ -15,6 +15,7 @@ const settingsPages = (() => {
     ['Privacy', '🔒', 'Privacy'],
     ['Notifications', '🔔', 'Announcements', 'New-episode alerts'],
     ['Trakt & Letterboxd', '🎞', 'Trakt & Letterboxd'],
+    ['About', 'ℹ', 'About'], // the version, "Report a bug" and the TMDB / MyAnimeList credits, for every account
     ['Library', '📁', 'Library folders', 'Library & import', 'Library tools', 'Automatic tags', 'Library health'],
     ['Books', '📚', 'Books'],
     ['Music', '🎵', 'Music'], // music.js

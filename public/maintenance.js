@@ -184,6 +184,7 @@ async function renderLogs(reset) {
   store.set('logLevel', level); store.set('logQ', q);
   const areaSel = $('#mLogArea'), wantArea = areaSel ? (reset ? store.get('logArea', '') : areaSel.value) : '';
   let r; try { r = await api(`/api/maint/logs?level=${level}&q=${encodeURIComponent(q)}&after=${M.logAfter}&area=${encodeURIComponent(wantArea)}`); } catch { return; }
+  if (!r || !Array.isArray(r.lines)) return; // an error answer ({ error }) has no lines: keep what is shown
   if (areaSel && r.areas && areaSel.options.length - 1 !== r.areas.length) { // areas seen so far (the "[tag]" a message starts with)
     areaSel.replaceChildren(el('option', { value: '', text: 'All areas' }), ...r.areas.map(a => el('option', { value: a, text: a })));
     areaSel.value = r.areas.includes(wantArea) ? wantArea : '';

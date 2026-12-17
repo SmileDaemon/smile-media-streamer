@@ -16,6 +16,7 @@ const os = require('os');
 const { spawn } = require('child_process');
 const tmdbLib = require('./lib/tmdb');
 const malLib = require('./lib/mal');
+const mediadb = require('./lib/mediadb'); // the login server's shared movie & show info (wired after cloudLogin below)
 const pdbLib = require('./lib/porndb');
 const ageGate = require('./lib/agegate');
 const mediaInfo = require('./lib/mediainfo');
@@ -1383,7 +1384,7 @@ async function handle(req, res) {
     return send(res, 200, { avatar: u.avatar });
   }
   // Age ratings for kids profiles (admin): status, and look up the missing ones now.
-  if (p === '/api/ratings' && method === 'GET') return send(res, 200, { ...ratingsJob, kids: kidsExist(), hasKey: !!config.tmdbKey });
+  if (p === '/api/ratings' && method === 'GET') return send(res, 200, { ...ratingsJob, kids: kidsExist(), hasKey: !!config.tmdbKey, viaLogin: !config.tmdbKey && mediadb.on() }); // viaLogin: no key, but the login server's shared info
   if (p === '/api/ratings' && method === 'POST') { fillRatings().catch(() => {}); return send(res, 200, { ...ratingsJob, running: true }); }
 
   // per-user preferences (subtitle size, previews, ...) and smart collections
@@ -1553,7 +1554,7 @@ async function handle(req, res) {
     try {
       // A refresh keeps an entry that was picked by hand and just re-reads it.
       const keep = cached && !cached.miss && cached.manual;
-      const info = keep ? await infoDetails(cached.source || 'tmdb', infoTypeOf(cached), infoIdOf(cached)) : await infoLookup(q);
+      const info = keep ? await infoDetails(cached.source || 'tmdb', infoTypeOf(cached), infoIdOf(cached), q.adult) : await infoLookup(q);
       tmdb.cache[q.key] = info ? { ...(await storeInfo(info, q.adult)), ...(keep ? { manual: true } : {}) } : { miss: true, fetchedAt: Date.now() };
       save('tmdb.json', tmdb);
       return send(res, 200, { info: publicInfo(tmdb.cache[q.key]), query: q });
@@ -1571,8 +1572,8 @@ async function handle(req, res) {
       }
       if (source === 'mal')
         return send(res, 200, { results: (await malLib.search(config.malClientId, q, type, adult)).map(r => ({ ...r, id: r.malId, ...(adult ? { posterUrl: null } : {}) })) });
-      if (!config.tmdbKey) return send(res, 400, { error: 'No TMDB API key set.' });
-      return send(res, 200, { results: (await tmdbLib.search(config.tmdbKey, type, q, url.searchParams.get('year') || '')).map(r => ({ ...r, id: r.tmdbId, source: 'tmdb', posterUrl: r.posterPath ? 'https://image.tmdb.org/t/p/w154' + r.posterPath : null })) });
+      if (!tmdbAvailable()) return send(res, 400, { error: 'No TMDB API key set.' });
+      return send(res, 200, { results: (await tmdbLib.search(config.tmdbKey, type, q, url.searchParams.get('year') || '', { adult })).map(r => ({ ...r, id: r.tmdbId, source: 'tmdb', posterUrl: r.posterPath ? 'https://image.tmdb.org/t/p/w154' + r.posterPath : null })) });
     } catch (e) { return send(res, 502, { error: e.message }); }
   }
   if ((m = /^\/api\/info\/([a-f0-9]{16})\/match$/.exec(p)) && method === 'POST') {
@@ -1881,13 +1882,18 @@ async function handle(req, res) {
       bySection, byExt, biggest, savings, convertible, thumbsSize, users: Object.keys(users).length, dirs: config.dirs.length });
   }
   if (p === '/api/update/check' && method === 'GET') {
-    try { return send(res, 200, await checkUpdate()); } catch (e) { return send(res, 200, { current: PKG_VERSION, configured: true, feed: config.update?.feed || '', error: e.message }); }
+    const admin = isAdmin(session.user);
+    let r; try { r = await checkUpdate(admin && url.searchParams.get('force') === '1'); } catch (e) { r = { current: PKG_VERSION, configured: true, feed: config.update?.feed || '', error: e.message }; }
+    // only admins install, so only they get the download locations and the update source
+    if (!admin) r = { current: r.current, configured: r.configured, latest: r.latest, notes: r.notes, url: r.url, newer: r.newer, error: r.error };
+    return send(res, 200, r);
   }
+  if (p === '/api/whatsnew' && method === 'GET') return send(res, 200, await whatsNew());
   if (p === '/api/update/config' && method === 'POST') { // the desktop app downloads and runs what this source offers, so only someone at this PC may change it (as POST /api/tools)
     if (!isThisPC(req)) return send(res, 403, { error: 'Set the update source in the app on this PC.' });
     const feed = String((await readJson(req)).feed || '').trim().replace(/^"|"$/g, '');
     config.update = feed ? { feed } : {}; save('config.json', config);
-    try { return send(res, 200, await checkUpdate()); } catch (e) { return send(res, 200, { current: PKG_VERSION, configured: !!feed, feed, error: e.message }); }
+    try { return send(res, 200, await checkUpdate(true)); } catch (e) { return send(res, 200, { current: PKG_VERSION, configured: !!feed, feed, error: e.message }); }
   }
 
   send(res, 404, { error: 'Not found' });
@@ -1936,7 +1942,7 @@ async function fillRatings() {
     const mm = meta[v.id] || {};
     if (mm.ageRating || effectiveCategory(v, mm) === 'adult') continue;
     const q = infoQuery(v);
-    if (todo.has(q.key) || (q.source === 'tmdb' && !config.tmdbKey)) continue;
+    if (todo.has(q.key) || (q.source === 'tmdb' && !tmdbAvailable())) continue;
     const c = tmdb.cache[q.key];
     if (c && (c.miss ? Date.now() - c.fetchedAt < 7 * 864e5 : c.certification !== undefined)) continue; // known, or recently not found
     todo.set(q.key, q);
@@ -1948,7 +1954,7 @@ async function fillRatings() {
     for (const q of todo.values()) {
       const c = tmdb.cache[q.key];
       try {
-        const info = c && !c.miss ? await infoDetails(c.source || 'tmdb', infoTypeOf(c), infoIdOf(c)) : await infoLookup(q);
+        const info = c && !c.miss ? await infoDetails(c.source || 'tmdb', infoTypeOf(c), infoIdOf(c), q.adult) : await infoLookup(q);
         tmdb.cache[q.key] = info ? { ...(await storeInfo(info, q.adult)), ...(c?.manual ? { manual: true } : {}) } : { miss: true, fetchedAt: Date.now() };
         if (info && ratingsLib.parse(info.certification, info.source)) ratingsJob.found++;
       } catch (e) { ratingsJob.error = e.message; if (/API key/i.test(e.message)) break; }
@@ -2011,11 +2017,14 @@ async function storeInfo(info, adult) {
   }
   return rec;
 }
-const infoDetails = (source, type, id) => source === 'porndb' ? pdbLib.details(config.porndbToken, type, id)
-  : source === 'mal' ? malLib.details(config.malClientId, id) : tmdbLib.details(config.tmdbKey, type, id);
+// adult: a video in the Adult section, never asked of the login server's shared info (lib/mediadb.js)
+const infoDetails = (source, type, id, adult = false) => source === 'porndb' ? pdbLib.details(config.porndbToken, type, id)
+  : source === 'mal' ? malLib.details(config.malClientId, id, { adult: !!adult }) : tmdbLib.details(config.tmdbKey, type, id, { adult: !!adult });
 const infoIdOf = c => c.source === 'mal' ? c.malId : c.source === 'porndb' ? c.pdbId : c.tmdbId;
 const infoTypeOf = c => c.source === 'porndb' ? c.kind : c.type;
-const infoNeedsKey = q => (q.source === 'tmdb' && !config.tmdbKey) || (q.source === 'porndb' && !config.porndbToken);
+// TMDB without a key of this PC's own: through the login server, when it's on (lib/mediadb.js)
+const tmdbAvailable = () => !!config.tmdbKey || mediadb.on();
+const infoNeedsKey = q => (q.source === 'tmdb' && !tmdbAvailable()) || (q.source === 'porndb' && !config.porndbToken);
 // One place that looks a video up on the right service (the details screen, the age-ratings job and extrasCtx.infoFor).
 const infoLookup = q => q.source === 'none' ? null
   : q.source === 'porndb' ? pdbLib.lookup(config.porndbToken, q.query, q.file)
@@ -2236,9 +2245,75 @@ function copyWithProgress(src, target, id) {
 
 // ---- updates: a feed is a folder or web address holding latest.json { version, setup, portable, notes } ----
 const isNewer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
-async function checkUpdate() {
+// With no feed set in Settings → Updates, the default source is the project's GitHub releases. Every version before
+// 1.0 is a pre-release, which GitHub's releases/latest skips, so this reads the list and takes the newest non-draft
+// release (by publish date) that has its installer uploaded: the same rule as the website (docs/assets/site.js).
+// VB_UPDATE_RELEASES_URL points it elsewhere (the tests use a local mock; nothing in a loop calls GitHub).
+// UPDATE_REPO is the one place that names the GitHub repository releases come from ("owner/name"): if the source
+// repository goes private and releases move to a separate public one, change it here only.
+const UPDATE_REPO = 'SmileDaemon/smile-media-streamer';
+const RELEASES_URL = process.env.VB_UPDATE_RELEASES_URL || `https://api.github.com/repos/${UPDATE_REPO}/releases?per_page=10`;
+const UPDATE_EVERY = 3 * 3600e3, UPDATE_RETRY = 20 * 60e3; // ask GitHub at most every 3 hours; after a failure (offline), wait 20 minutes
+const GH_DOWNLOAD = new RegExp(`^https://github\\.com/${UPDATE_REPO.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}/releases/download/`, 'i');
+// A download address must still be in this repository's releases once it is parsed: "/../" or "%2e%2e" would
+// otherwise climb out of it (new URL() resolves those, so the address must come back from it unchanged).
+const ghDownload = u => { try { const x = new URL(String(u)); return x.href === u && !x.username && !x.password && GH_DOWNLOAD.test(x.href); } catch { return false; } };
+const relVersion = r => String(r?.tag_name || '').replace(/^v/i, '');
+const relNotes = r => String(r?.body || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\r\n/g, '\n').trim().slice(0, 6000);
+let ghCache = null; // { at, ok, list | error }
+async function githubReleases(force) {
+  const wait = ghCache && (ghCache.ok ? UPDATE_EVERY : UPDATE_RETRY);
+  if (!force && ghCache && Date.now() - ghCache.at < wait) { if (ghCache.ok) return ghCache.list; throw new Error(ghCache.error); }
+  try {
+    const r = await fetch(RELEASES_URL, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'SmileMediaStreamer' }, signal: AbortSignal.timeout(10000) });
+    // 404: the repository is private, renamed or gone. That's quiet, like "no releases": no error for anyone to see.
+    const list = r.status === 404 ? [] : r.ok ? await r.json() : null;
+    if (!list) throw new Error(`GitHub answered ${r.status}.`);
+    if (!Array.isArray(list)) throw new Error('GitHub sent no release list.');
+    ghCache = { at: Date.now(), ok: true, list };
+    rememberWhatsNew(list);
+    return list;
+  } catch (e) {
+    const error = /fetch failed|timeout|abort|ENOTFOUND|ECONN/i.test(e.message) ? 'No connection to GitHub right now.' : e.message;
+    ghCache = { at: Date.now(), ok: false, error };
+    throw new Error(error);
+  }
+}
+const assetOf = (rel, kind) => (rel.assets || []).find(x => new RegExp('-' + kind + '\\.exe$', 'i').test(x?.name || '') && ghDownload(x.browser_download_url)) || null;
+const asset = (rel, kind) => assetOf(rel, kind)?.browser_download_url || null;
+// GitHub's own SHA-256 of the file ("sha256:<hex>"): electron/main.js checks the download against it before saving or running it
+const assetSha = (rel, kind) => ((String(assetOf(rel, kind)?.digest || '').match(/^sha256:([0-9a-f]{64})$/i) || [])[1] || '').toLowerCase() || null;
+function pickRelease(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter(r => r && !r.draft && r.tag_name && r.published_at && asset(r, 'setup'))
+    .sort((a, b) => String(b.published_at).localeCompare(String(a.published_at)))[0] || null;
+}
+// "What's new" for the version this PC runs: kept in the data folder, so it shows after an update even offline.
+function rememberWhatsNew(list) {
+  const rel = (list || []).find(r => r && !r.draft && relVersion(r) === PKG_VERSION);
+  if (!rel) return;
+  const url = /^https:\/\/github\.com\//.test(rel.html_url || '') ? rel.html_url : '';
+  const next = { version: PKG_VERSION, notes: relNotes(rel), url };
+  const cur = whatsNewSaved();
+  if (cur.version !== next.version || cur.notes !== next.notes || cur.url !== next.url) { whatsNewData = next; save('whatsnew.json', next); }
+}
+let whatsNewData = null; // save() is debounced, so the copy in memory is the current one
+const whatsNewSaved = () => (whatsNewData ||= load('whatsnew.json', {}));
+async function whatsNew() {
+  if (whatsNewSaved().version !== PKG_VERSION && !config.update?.feed) { try { await githubReleases(); } catch {} }
+  const w = whatsNewSaved();
+  return w.version === PKG_VERSION && w.notes ? { version: PKG_VERSION, notes: w.notes, url: w.url || '' } : { version: PKG_VERSION, notes: '' };
+}
+async function checkUpdate(force) {
   const feed = config.update?.feed;
-  if (!feed) return { current: PKG_VERSION, configured: false, feed: '' };
+  if (!feed) {
+    const rel = pickRelease(await githubReleases(force));
+    if (!rel) return { current: PKG_VERSION, configured: true, source: 'github', feed: '', latest: PKG_VERSION, notes: '', newer: false, setup: null, portable: null };
+    const latest = relVersion(rel);
+    return { current: PKG_VERSION, configured: true, source: 'github', feed: '', latest, notes: relNotes(rel), url: /^https:\/\/github\.com\//.test(rel.html_url || '') ? rel.html_url : '',
+      newer: isNewer(latest, PKG_VERSION), setup: asset(rel, 'setup'), portable: asset(rel, 'portable'),
+      setupSha256: assetSha(rel, 'setup'), portableSha256: assetSha(rel, 'portable') }; // admins only: see /api/update/check
+  }
   let latest, base;
   if (/^https?:\/\//i.test(feed)) {
     base = /\.json$/i.test(feed) ? feed : feed.replace(/\/?$/, '/latest.json');
@@ -2343,6 +2418,10 @@ const reader = require('./lib/suwayomi').createReader({ ...extrasCtx, repos });
 const cloudLogin = require('./lib/cloudlogin').createCloudLogin({ users, config, save, send, readJson, isThisPC, deviceIp, viaTailscale, clientIp,
   hashPassword, verifyPassword, kdfSlot, finishSignin, needsTotp, newTotpTicket, logSignin, recordFailure, lockInfo, isAdmin,
   validateUsername, validatePassword, sessions, getSession });
+// Movie & show info by online ID (and title searches for a PC without keys) through the login server, so each title
+// is looked up once for everyone. Only IDs, or a parsed title, year and kind go up; never file names or paths, never
+// for the Adult section. Admins turn it off in Settings → Signing in (config.sharedMediaInfo = false).
+mediadb.use({ call: (p, b) => cloudLogin.call(p, b), on: () => cloudLogin.on() && config.sharedMediaInfo !== false });
 const family = require('./lib/family').createFamily({ ...extrasCtx, load, verifyPassword, recordFailure, lockInfo, clientIp, ratingOf, ratingsLib,
   streamFile, VIDEO_TYPES, THUMBS, music }); // music: guest passes for a music playlist
 // Delete after watching (lib/autodelete.js): hides at once, deletes (Recycle Bin) once nobody else needs the file.

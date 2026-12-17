@@ -1,7 +1,7 @@
 {
   "name": "smile-video-viewer",
   "productName": "Smile Media Streamer",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Private local media library with a built-in player and reader",
   "author": "Smile Media Streamer",
   "main": "electron/main.js",

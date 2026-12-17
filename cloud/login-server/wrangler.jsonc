@@ -6,10 +6,18 @@
 	"main": "src/index.js",
 	"compatibility_date": "2026-11-01",
 	"workers_dev": true,
-	// once a day: delete expired codes, lockouts, unfinished Google sign-ins and never-confirmed accounts
+	// Workers Logs / observability stay OFF on purpose: the shared movie & show info (src/media.js) is an anonymous
+	// lookup service, and title searches can carry titles read from someone's file names. Nothing may record requests
+	// beyond Cloudflare's own counts. Don't turn this on, or Logpush / tail workers, without the owner's decision.
+	"observability": {
+		"enabled": false
+	},
+	// once a day: delete expired codes, lockouts, unfinished Google sign-ins and never-confirmed accounts.
+	// every 30 minutes: refresh a few entries of the shared media info (src/media.js) that are due
 	"triggers": {
 		"crons": [
-			"17 4 * * *"
+			"17 4 * * *",
+			"*/30 * * * *"
 		]
 	},
 	"d1_databases": [
@@ -29,4 +37,8 @@
 	//   GOOGLE_CLIENT_ID      the OAuth client ID from Google Cloud (Google sign-in and the Gmail emails)
 	//   GOOGLE_CLIENT_SECRET  its client secret
 	//   GMAIL_USER            the Gmail account the sign-in emails come from (connected once at /gmail/connect)
+	//   TMDB_TOKEN            optional: a TMDB "API Read Access Token" (v4, sent as a header) so the shared media info can
+	//                         refresh TMDB entries, and look up and search for PCs without a key
+	//   TMDB_KEY              optional fallback for TMDB_TOKEN (a v3 key; it has to go in the URL, so the token is better)
+	//   MAL_CLIENT_ID         optional: the same for MyAnimeList (a Client ID from myanimelist.net → API)
 }

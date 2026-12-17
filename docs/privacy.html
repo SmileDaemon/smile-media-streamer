@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>Privacy Policy · Smile Media Streamer</title>
-<meta name="description" content="How Smile Media Streamer, its optional login service and this website handle your information.">
+<meta name="description" content="How Smile Media Streamer, its login service and this website handle your information.">
 <meta name="theme-color" content="#0b0c10">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/img/icon-192.png">
 <link rel="apple-touch-icon" href="assets/img/icon-192.png">
@@ -32,14 +32,14 @@
 
 <main id="main" class="legal">
   <h1>Privacy Policy</h1>
-  <p class="updated">Effective December 16, 2026</p>
+  <p class="updated">Effective December 17, 2026</p>
 
   <div class="summary">
     <ul>
-      <li><b>Your library stays on your PC.</b> Accounts, watch history and settings are stored there encrypted, and nothing is sent to us.</li>
+      <li><b>Your library stays on your PC.</b> Accounts, watch history and settings are stored there encrypted, and none of it is sent to us.</li>
       <li><b>No ads, no analytics, no tracking.</b> We don't sell or share personal information, and the app sends us no usage data.</li>
-      <li><b>Online lookups are your choice.</b> Features such as posters, subtitles or Trakt contact those services directly from your PC, or through a PC linked to yours, under their own privacy policies.</li>
-      <li><b>The optional login service keeps only what sign-in needs:</b> your email address, an optional username, a Google account ID if you use “Continue with Google”, and a check value for your password, never the password itself.</li>
+      <li><b>Online lookups are your choice.</b> Features such as posters, subtitles or Trakt contact those services directly from your PC, through a PC linked to yours, or through our login service, under their own privacy policies.</li>
+      <li><b>Our login service (on by default, easy to turn off) keeps only what sign-in needs:</b> your email address, an optional username, a Google account ID if you use “Continue with Google”, and a check value for your password, never the password itself. The movie and show info it shares is kept by title, never by who has it.</li>
     </ul>
   </div>
 
@@ -50,7 +50,7 @@
       <li><a href="#scope">What this policy covers</a></li>
       <li><a href="#local">Information kept on your devices</a></li>
       <li><a href="#services">Online services the app uses</a></li>
-      <li><a href="#login">The optional login service</a></li>
+      <li><a href="#login">Our login service</a></li>
       <li><a href="#google">Google user data</a></li>
       <li><a href="#website">This website</a></li>
       <li><a href="#sharing">Selling and sharing</a></li>
@@ -63,12 +63,12 @@
   </nav>
 
   <h2 id="who">1. Who we are</h2>
-  <p>Smile Media Streamer is a free media library app made by an independent developer (“we”, “us”). We publish the app, run the optional login service described below, and run this website.</p>
+  <p>Smile Media Streamer is a free media library app made by an independent developer (“we”, “us”). We publish the app, run the login service described below, and run this website.</p>
 
   <h2 id="scope">2. What this policy covers</h2>
   <ul>
     <li><b>The app</b>: Smile Media Streamer for Windows, the Android and iOS apps, and the web pages it serves to your phones, tablets, TVs and other computers.</li>
-    <li><b>The login service</b>: the optional “sign in with your email or Google” service.</li>
+    <li><b>The login service</b>: our service for signing in with your email or Google, and for shared movie and show info.</li>
     <li><b>This website</b>: these pages, including the download page.</li>
   </ul>
   <p>If someone else runs a copy of the app or their own login server, they decide what happens to the information on it, and their own policies apply.</p>
@@ -91,11 +91,13 @@
   <p><b>Between your devices and PCs.</b> Features such as Linked PCs, guest passes, Watch together, casting and “continue on another device” send information directly between devices you set up or link. It doesn't pass through us.</p>
 
   <h2 id="services">4. Online services the app uses</h2>
-  <p>Some features look things up online. The app contacts these services directly from your PC, or through a PC linked to yours (see “Lookups shared between linked PCs” below), only when the feature is used or turned on, and only sends what the lookup needs. Like any internet request, each one also receives your PC's IP address. Each service's own privacy policy applies to what it receives.</p>
+  <p>Some features look things up online. The app contacts these services directly from your PC, through a PC linked to yours, or through our login service (see below), only when the feature is used or turned on (checking for updates and looking up movie and show info through our login service are on by default), and only sends what the lookup needs. Like any internet request, each one also receives your PC's IP address. Each service's own privacy policy applies to what it receives.</p>
   <p><b>Lookups shared between linked PCs.</b> Linked PCs can share their TMDB, MyAnimeList and Comic Vine lookups. A PC without its own key for one of these asks a linked PC that has one. A PC with its own key does the same once it has used a quarter of the app's daily allowance for that service: it asks a linked PC that has more lookups left today than it has, and uses its own key when none has more left or none answers. The linked PC makes the lookup with its own key and sends back only the answer, so the service sees that PC's request instead of yours. Only what the lookup needs is sent (a title and year, or an ID), adult results are always left out where the service marks them (TMDB, MyAnimeList), and a linked PC never passes a lookup on to a third PC. Linked PCs also tell each other which of these services they can look up and how many lookups they have left today. The admin of each PC can stop it answering for any linked PC (Info lookups, in Settings → Other devices → Other PCs).</p>
+  <p><b>Lookups through our login service.</b> Before your PC looks up a movie, show or anime at TMDB or MyAnimeList, it asks our login service, which may have it already. It sends the title's ID there. A PC without its own key also sends title searches: the title, year and episode read from a file's name, never the file name or where the file is. The login service looks titles up at TMDB or MyAnimeList itself and keeps that info by title. A PC with its own key also passes along what it found, which the login service only uses to check the ID and then discards. It keeps nothing of the searches and nothing about which PC or account asked for or has a title. Videos in the Adult section are never looked up this way. An admin can turn this off in Settings → Account → Signing in, under “Share movie &amp; show info through the login server”.</p>
   <table>
     <thead><tr><th>Service</th><th>Used for</th><th>What is sent</th></tr></thead>
     <tbody>
+      <tr><td>Our login service</td><td>Looking up movie, show and anime info, unless an admin turns it off</td><td>Title IDs at TMDB or MyAnimeList. With a key of your own, also the info your PC found for them, which is checked and discarded. Without one, the title, year and episode read from a file's name.</td></tr>
       <tr><td><a href="https://www.themoviedb.org/privacy-policy">TMDB</a></td><td>Movie and show info, images, trailers, episode lists</td><td>Titles and years taken from file names, TMDB IDs, the API key</td></tr>
       <tr><td><a href="https://myanimelist.net/about/privacy_policy">MyAnimeList</a> and Jikan</td><td>Anime info</td><td>Anime titles, the MAL Client ID if you set one</td></tr>
       <tr><td><a href="https://anilist.co/terms">AniList</a></td><td>Anime episode lists and air dates, manga info</td><td>Anime and manga titles</td></tr>
@@ -110,13 +112,14 @@
       <tr><td>Repositories an admin adds</td><td>Only when a repository is added or refreshed, the reader starts, its icons are shown, or someone downloads a file from it</td><td>Requests for the repository's list, icons and files</td></tr>
       <tr><td>The sites of reader extensions</td><td>Only if an admin sets up the reader (which downloads Suwayomi once, from its publisher's release page) and adds extensions, and only for what someone opens</td><td>The requests each extension makes to its site for the lists, titles and pages being read</td></tr>
       <tr><td>Microsoft winget</td><td>Only when you click to install ffmpeg or Tailscale</td><td>The name of the package to install</td></tr>
+      <tr><td>Our hosting provider</td><td>Checking for updates, at most every few hours, unless an admin sets another update location in Settings → Updates. Also when an admin downloads an update.</td><td>A request for the list of released versions, and the installer when an admin downloads it</td></tr>
       <tr><td>An update location</td><td>Only if an admin sets one in Settings → Updates</td><td>A request for the newest version from the folder or web address the admin chose</td></tr>
     </tbody>
   </table>
-  <p>Chromecast, smart TVs and DLNA players are reached only on your own network. The download from this website contains no API keys: features that need one stay off until you add your own key or link to a PC that has one.</p>
+  <p>Chromecast, smart TVs and DLNA players are reached only on your own network. The download from this website contains no API keys. Movie, show and anime info comes through our login service until you add your own key. Other features that need a key stay off until you add one or link to a PC that has one.</p>
 
-  <h2 id="login">5. The optional login service</h2>
-  <p>The app can let people sign in with an email address (or a username they pick) and password, or with Google, through a login service we run. It is used only when the admin of the PC you use has turned it on; until then, sign-in stays on the PC. You can also sign in to it on this website's <a href="account.html">Account</a> page to change your username or password, link or unlink Google, or delete the account.</p>
+  <h2 id="login">5. Our login service</h2>
+  <p>The app can let people sign in with an email address (or a username they pick) and password, or with Google, through a login service we run. The app downloaded from this website comes with it turned on, for sign-in and for the lookups in section 4. An admin can turn it off in Settings → Account → Signing in, by clearing the login server address. Sign-in then stays on the PC, and lookups use only your own keys or linked PCs. You can also sign in to it on this website's <a href="account.html">Account</a> page to change your username or password, link or unlink Google, or delete the account.</p>
   <h3>What the login service keeps</h3>
   <table>
     <thead><tr><th>Information</th><th>Why</th><th>How long</th></tr></thead>
@@ -127,16 +130,17 @@
       <tr><td>Your Google account ID</td><td>Only if you use “Continue with Google”, to recognize you next time</td><td>Until your account is deleted</td></tr>
       <tr><td>When the account was created and last changed</td><td>To run and secure the service</td><td>Until your account is deleted</td></tr>
       <tr><td>One-time email codes (a hash of the code only)</td><td>To confirm your address or reset your password</td><td>15 minutes, then deleted by a daily cleanup</td></tr>
-      <tr><td>Rate-limit and lockout counters, which can include an IP address, an email address or username, or an account ID</td><td>To stop password guessing and abuse</td><td>Up to about two days: deleted by the daily cleanup once the limit is over (limits last from minutes to a day)</td></tr>
+      <tr><td>Rate-limit and lockout counters, which can include an IP address, an email address or username, an account ID, or a PC's random ID</td><td>To stop password guessing and abuse</td><td>Up to about two days: deleted by the daily cleanup once the limit is over (limits last from minutes to a day)</td></tr>
       <tr><td>Account page sign-ins: a hash of a random session token, which account it belongs to, and when it expires</td><td>To keep you signed in on the Account page. The token itself stays in your browser's session storage for that tab.</td><td>About an hour, then deleted by the daily cleanup. Signing out or deleting the account deletes it at once, and changing your password deletes your other sign-ins.</td></tr>
       <tr><td>Your IP address, when you use the Account page</td><td>Counted for rate limits and lockouts against password guessing (it is not stored with your account)</td><td>Up to about a day: deleted by the daily cleanup once the hour's limit is over</td></tr>
       <tr><td>Unfinished “Continue with Google” sign-ins</td><td>To finish a sign-in started on a PC or on the Account page</td><td>They expire after 10 minutes and are deleted by the daily cleanup</td></tr>
       <tr><td>A random ID for each PC that uses the service, and when it was last used</td><td>To recognize each PC's requests and limit abuse</td><td>As long as the service runs</td></tr>
+      <tr><td>Movie, show and anime info it looked up at TMDB or MyAnimeList itself, by the title's ID there, with when it was looked up and last asked for</td><td>So each title is looked up once for every PC</td><td>Deleted 180 days after it was last asked for. The info is refreshed before it is 6 months old.</td></tr>
     </tbody>
   </table>
-  <p><b>What it never keeps:</b> your password, your library, watch history, profiles, roles, or anything about kids profiles (which stay on their PC and never get an account). Which PCs you may use, and what you may do on them, is decided on each PC.</p>
+  <p><b>What it never keeps:</b> your password, your library, which titles any PC has or searched for, watch history, profiles, roles, or anything about kids profiles (which stay on their PC and never get an account). Which PCs you may use, and what you may do on them, is decided on each PC.</p>
   <p><b>Emails.</b> We send emails only to confirm your address, to reset your password, and to tell you if someone tries to create an account with your address. They are sent from our own Gmail account through Google's Gmail API. We don't send newsletters or marketing.</p>
-  <p><b>Service providers.</b> The login service runs on Cloudflare Workers with a Cloudflare D1 database, uses Google for “Continue with Google”, and sends emails through Google's Gmail API. These providers process information for us to run the service, and may handle it in countries other than yours. See the <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> and <a href="https://policies.google.com/privacy">Google</a> privacy policies.</p>
+  <p><b>Service providers.</b> The login service runs on Cloudflare Workers with a Cloudflare D1 database, uses Google for “Continue with Google”, sends emails through Google's Gmail API, and looks movies, shows and anime up at TMDB and MyAnimeList. These providers process information for us to run the service, and may handle it in countries other than yours. See the <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> and <a href="https://policies.google.com/privacy">Google</a> privacy policies.</p>
 
   <h2 id="google">6. Google user data</h2>
   <p>When you choose “Continue with Google”, we ask Google only for the basic sign-in permissions (<code>openid</code> and <code>email</code>). Google then shares your Google account ID and your email address with us.</p>
@@ -169,6 +173,7 @@
   <ul>
     <li><b>Data on your PC:</b> you control it. Change or delete accounts in Settings → Users, clear your history in 🕘 History, or delete the app's data folder to remove everything.</li>
     <li><b>Online lookups:</b> remove an API key, unlink Trakt, or untick the features you don't want, and the app stops contacting that service.</li>
+    <li><b>Lookups through our login service:</b> an admin of the PC can turn off “Share movie &amp; show info through the login server” in Settings → Account → Signing in, or clear the login server address there to stop using the login service altogether.</li>
     <li><b>Notifications:</b> “Turn off notifications on this phone” in Settings → Your account, turning off New-episode alerts in Settings → Notifications, or signing out on the phone stops them, and your PC deletes the push address. You can also turn them off in the iPhone's Settings → Notifications.</li>
     <li><b>Login service account:</b> you can change your username and password, link or unlink Google, or delete the account yourself on the <a href="account.html">Account</a> page, or ask us to see, correct or delete it. We delete the account together with its codes, lockout counters and sign-ins.</li>
   </ul>
@@ -193,6 +198,7 @@
         <a href="terms.html">Terms of Service</a>
       </nav>
     </div>
+    <p class="tmdb"><a href="https://www.themoviedb.org"><img src="assets/img/tmdb.svg" alt="TMDB" width="108" height="14"></a><span>This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</span></p>
     <p class="credits">© 2026 Smile Media Streamer.</p>
   </div>
 </footer>

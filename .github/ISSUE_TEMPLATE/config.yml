@@ -1,0 +1,10 @@
+# Issues → New issue: the bug report form first. Blank issues stay open for anything else (ideas, questions).
+# Once the support Discord has a lasting invite link, add it here as a contact link:
+#   - name: Support Discord
+#     url: https://discord.gg/<invite>
+#     about: Ask for help or report a bug in chat; the bot files bug reports here.
+blank_issues_enabled: true
+contact_links:
+  - name: Website and downloads
+    url: https://smiledaemon.github.io/smile-media-streamer/
+    about: Download Smile Media Streamer and read how it works.

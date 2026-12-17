@@ -52,7 +52,7 @@
         </a>
         <a class="btn big" href="#screenshots">See what it does</a>
       </div>
-      <p class="cta-note">Installer or portable app · No account with us needed</p>
+      <p class="cta-note">Installer or portable app · Sets up in a few minutes</p>
 
       <div class="hub" role="img" aria-label="Your PC holds the library. Phones, tablets, TVs and other PCs watch from it over your home network or Tailscale.">
         <div class="hub-device"><span class="hub-ico">📱</span><b>Phone &amp; tablet</b><span>Android app or any browser</span></div>
@@ -251,12 +251,12 @@
       <div class="section-head">
         <span class="kicker">Private by design</span>
         <h2>Your library never leaves your PC</h2>
-        <p>There's no cloud service in the middle. Your videos, watch history and accounts stay on your computer, and other devices talk to it directly.</p>
+        <p>There's no cloud service between you and your videos. Your videos, watch history and profiles stay on your computer, and other devices talk to it directly.</p>
       </div>
       <div class="grid">
         <div class="card"><div class="ico">🔒</div><h3>Encrypted at rest</h3><p>Accounts, history and settings are encrypted with AES-256-GCM, with the key protected by Windows for your account.</p></div>
         <div class="card"><div class="ico">🔑</div><h3>Strong sign-in</h3><p>Passwords are hashed with scrypt, wrong guesses lock the account, and two-step sign-in works with any authenticator app.</p></div>
-        <div class="card"><div class="ico">🚫</div><h3>No ads, no tracking</h3><p>No analytics, no telemetry and no account with us. Online lookups and phone notifications only happen for features you use.</p></div>
+        <div class="card"><div class="ico">🚫</div><h3>No ads, no tracking</h3><p>No analytics and no telemetry. Apart from checking for updates and our login service (on by default, for sign-in and movie and show info), the app only goes online for features you use.</p></div>
         <div class="card"><div class="ico">🏠</div><h3>Home network first</h3><p>Other devices are off until you allow them, and devices outside your home network or tailnet are refused.</p></div>
       </div>
       <p class="small-print">Read the full <a href="privacy.html">Privacy Policy</a>.</p>
@@ -272,8 +272,8 @@
       <div class="faq">
         <details><summary>Is it finished?</summary><p>Not yet. Smile Media Streamer is still in alpha development: you may run into bugs, and features can still change between versions. That's also why its version numbers start with 0. Updates keep your accounts, tags and history, but keep your own backups of files you care about.</p></details>
         <details><summary>Is it really free?</summary><p>Yes. There's no subscription, no ads and no paid tier.</p></details>
-        <details><summary>Do I need an internet connection?</summary><p>No. The library and the player work offline. The internet is only used for features that look things up, such as posters and plots, subtitles you search for, watching away from home, or new-episode notifications on an iPhone.</p></details>
-        <details><summary>Where do the posters and plots come from?</summary><p>From TMDB (movies and shows), MyAnimeList (anime), and Open Library, AniList and Comic Vine (books, manga and comics). The download contains no API keys: paste your own free keys in <b>⚙ All settings</b>, or link to a PC that has them. Without keys the library still works, just without the extra info.</p></details>
+        <details><summary>Do I need an internet connection?</summary><p>Not to watch: the library and the player work offline. The internet is used for signing in through our login service, checking for updates, and features that look things up, such as posters and plots, subtitles you search for, watching away from home, or new-episode notifications on an iPhone.</p></details>
+        <details><summary>Where do the posters and plots come from?</summary><p>From TMDB (movies and shows), MyAnimeList (anime), and Open Library, AniList and Comic Vine (books, manga and comics). The download contains no API keys: movie, show and anime info comes through our login service, and you can paste your own free keys in <b>⚙ All settings</b>, or link to a PC that has them.</p></details>
         <details><summary>Which video formats does it play?</summary><p>MP4, M4V, WebM, MOV and most MKV files play in the app. Install <a href="https://www.videolan.org">VLC</a> (free) and everything else plays too, or install ffmpeg to convert files to MP4 using your graphics card.</p></details>
         <details><summary>Why does Windows show a SmartScreen warning?</summary><p>The installer isn't code-signed yet, which costs money every year. Click <b>More info → Run anyway</b>. You can check the file's SHA-256 checksum on the <a href="download.html">download page</a>.</p></details>
         <details><summary>How do I get the Android app?</summary><p>The Android app works together with a PC running Smile Media Streamer, so it's downloaded from your own PC: once the PC is set up, open its address on your phone and go to <code>/android</code>.</p></details>
@@ -307,7 +307,8 @@
         <a href="terms.html">Terms of Service</a>
       </nav>
     </div>
-    <p class="credits">© 2026 Smile Media Streamer. Movie and show info comes from <a href="https://www.themoviedb.org">TMDB</a>; this product uses the TMDB API but is not endorsed or certified by TMDB. Windows is a trademark of Microsoft. Android, Google TV and Chromecast are trademarks of Google LLC.</p>
+    <p class="tmdb"><a href="https://www.themoviedb.org"><img src="assets/img/tmdb.svg" alt="TMDB" width="108" height="14"></a><span>This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</span></p>
+    <p class="credits">© 2026 Smile Media Streamer. Windows is a trademark of Microsoft. Android, Google TV and Chromecast are trademarks of Google LLC.</p>
   </div>
 </footer>
 <script src="assets/site.js" defer></script>

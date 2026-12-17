@@ -1,0 +1,75 @@
+# The bug report form (Issues → New issue). The support Discord's bot files the same sections through the API
+# (.github/bot-intake.md), so every bug report reads alike. Keep the headings ("label") in step with that guide and
+# with tools/bug-reports.js, which reads "App version", "Device" and "Where it was reported" back out.
+name: Bug report
+description: Something in Smile Media Streamer doesn't work the way it should.
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. **This page is public:** leave out passwords, API keys, email addresses, server addresses and anything else personal, in the text and in screenshots.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What went wrong? Copy any error message word for word.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What to do to make it happen again, as exactly as you can.
+      placeholder: |
+        1. Open …
+        2. Press …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What should have happened instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: "Settings → Updates on the PC says which version you have."
+      placeholder: "0.6.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      description: Where did it happen? Pick all that apply.
+      multiple: true
+      options:
+        - Windows (desktop app)
+        - Android app
+        - Android TV
+        - iPhone web app
+        - iOS app
+        - Web browser on another device
+    validations:
+      required: true
+  - type: dropdown
+    id: reported-from
+    attributes:
+      label: Where it was reported
+      options:
+        - GitHub
+        - Discord
+      default: 0
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots, a short video or log lines help a lot. Drag files into this box.
