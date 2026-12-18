@@ -346,7 +346,7 @@ The builds aren't signed, so Windows SmartScreen warns when the installer is fir
   `SVV_MEDIADB=off` turns it off for a test run.
 - **Anonymous, by the owner's decisions of 2026-12-17** ("No owner record"; title search "yes"): nothing records which PC
   or account has or asked for a title. Never add such a table or column, log IDs or search text with a PC or IP, or
-  put IDs or search text in URLs. Rate-limit keys count per PC or per source only. Workers observability stays off
+  put IDs or search text in URLs. Rate-limit keys count per PC, per source or per network (`networkOf`: an IPv6 /64 is one network; fills, searches and puts each have one) and hold no title IDs or search text; the daily cleanup deletes expired ones. Workers observability stays off
   (wrangler.jsonc).
 - **PC side**: `mediadb.use({ call, on })` in server.js after `cloudLogin` (`cloudLogin.call` uses this PC's
   login-server key).
